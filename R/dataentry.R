@@ -144,7 +144,7 @@ ParseAsDataFrame <- function(m, warn = TRUE, want.factors = FALSE, want.col.name
         else if (isTextNumeric(v))
             df[[i]] <- asNumericVector(v) # numeric
         else if (!identical(without.symbols <- removeSymbols(v, letter.limit), v) &&
-                 isTextNumeric(without.symbols))
+                 isTRUE(isTextNumeric(without.symbols)))
             df[[i]] <- asNumericVector(without.symbols) # numeric with arrows or letters
         else
         {

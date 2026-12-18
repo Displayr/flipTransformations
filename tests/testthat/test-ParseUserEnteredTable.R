@@ -826,3 +826,26 @@ test_that("a data frame keeps a column with text as entered",
     expect_equal(out[["Group A"]], c("12 b", "pass"))
     expect_equal(out[["Group B"]], c(30, 50))
 })
+
+test_that("a missing cell in a column with letters does not stop the parse",
+{
+    m <- rbind(c("Name", "Score", "Note"),
+               c("Ann", "12 b", "x"),
+               c("Bob", NA, "y"),
+               c("Cat", "8", "z"))
+    out <- suppressWarnings(ParseUserEnteredTable(m))
+    expect_true(is.data.frame(out))
+    expect_equal(as.character(out$Score), c("12 b", NA, "8"))
+})
+
+test_that("letters with whitespace after them or a non-breaking space are removed",
+{
+    for (cell in c("12 b ", "12\u00A0b", "12 b\u00A0", "12 -\t"))
+    {
+        m <- rbind(c("", "Group A", "Group B"),
+                   c("Brand X", cell, "30"),
+                   c("Brand Y", "8", "50 a"))
+        out <- ParseUserEnteredTable(m)
+        expect_equal(unname(as.vector(out)), c(12, 8, 30, 50), info = cell)
+    }
+})

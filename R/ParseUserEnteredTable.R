@@ -169,8 +169,9 @@ comparisonLetterLimit <- function(m)
 removeSymbols <- function(v, max.letters)
 {
     # Only cells with an arrow or a suffix are cleaned, as the trim is slow on large tables.
+    # The cells are not trimmed yet, so this check allows whitespace after the suffix.
     has.symbol <- which(grepl(ARROW_PATTERN, v, perl = TRUE) |
-                        grepl(COMPARISON_LETTERS_PATTERN, v, perl = TRUE))
+                        grepl(UNTRIMMED_SUFFIX_PATTERN, v, perl = TRUE))
     trimmed <- TrimWhitespace(v[has.symbol])
     cleaned <- removeEdgeArrows(removeComparisonLetters(trimmed, max.letters))
     use <- which(cleaned != trimmed & !is.na(suppressWarnings(asNumericVector(cleaned))))
@@ -190,6 +191,7 @@ removeEdgeArrows <- function(v)
 
 # Comparison letters after a number, or the default no-test symbol "-".
 COMPARISON_LETTERS_PATTERN <- "\\s+([A-Za-z]+|-)$"
+UNTRIMMED_SUFFIX_PATTERN <- "[\\h\\v]([A-Za-z]+|-)[\\h\\v]*$"
 
 # Letters are removed only when they are within the column count and in ascending
 # order, as an export writes them. This keeps units and words such as "$1.2 M",
