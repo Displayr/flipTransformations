@@ -169,7 +169,8 @@ parseAsVectorOrMatrix <- function(m, warn = FALSE)
 
         # Check if entries are dates - note we retain them as characters
         # But we want to know if there is a column heading
-        out <- asNumeric(vm[-1], drop = TRUE, warn = warn)
+        n.columns <- if (n.row == 1) n.col - 1 else 1
+        out <- asNumeric(vm[-1], drop = TRUE, warn = warn, n.columns = n.columns)
         if (!is.numeric(out))
         {
             if (IsDateTime(vm[1]) == IsDateTime(vm[-1]))
@@ -193,18 +194,19 @@ parseAsVectorOrMatrix <- function(m, warn = FALSE)
     col.names.given <- isPossibleLabel(m[1,-1])
 
     # If input data is text, we assume there no row labels unless statistic is supplied
-    if (any(!isTextNumeric(m[-1,-1], allow.missing = TRUE, remove.letters = TRUE)))
+    # The row labels are not known yet, so n.col is the most columns the data can have.
+    if (any(!isTextNumeric(m[-1,-1], allow.missing = TRUE, max.letters = n.col)))
         row.names.given <- isQStatistic(m[1,1])
 
     # Handling ambiguous row/column labels
     if (is.na(row.names.given) || is.na(col.names.given))
     {
         # If input data are percentages then we can do more tests
-        .is_pct <- function(x, remove.letters = FALSE) {
-            tmp <- asNumericVector(x, remove.letters)
+        .is_pct <- function(x, max.letters = 0) {
+            tmp <- asNumericVector(x, max.letters)
             return(isTRUE(grepl("%", attr(tmp, "statistic"))))
         }
-        if (.is_pct(m[-1,-1], remove.letters = TRUE))
+        if (.is_pct(m[-1,-1], max.letters = n.col))
         {
             if (is.na(row.names.given))
                 row.names.given <- !.is_pct(m[-1,1])

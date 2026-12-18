@@ -610,9 +610,9 @@ test_that("column comparison letters are removed when the table has dimnames",
     expect_equal(out, matrix(c(1.5, 2, 3, 4), 2, 2, dimnames = dimnames(m)))
 })
 
-test_that("column comparison letters are removed from a single column",
+test_that("column comparison letters are removed from a single row",
 {
-    m <- cbind(c("", "Brand X", "Brand Y"), c("Group A", "45% b", "20%"))
+    m <- rbind(c("Brand X", "45% b", "20% a"))
     expect_warning(out <- ParseUserEnteredTable(m), NA)
     expect_equal(as.vector(out), c(45, 20))
 })
@@ -626,6 +626,36 @@ test_that("the no-test symbol after numbers is removed",
     expect_true(is.numeric(out))
     expect_equal(as.vector(out), c(45, 10, 20, 30))
     expect_equal(attr(out, "statistic"), "%")
+})
+
+test_that("units and words after numbers are kept",
+{
+    for (cell in c("$1.2 M", "$500 K", "5 March"))
+    {
+        m <- rbind(c("", "Group A", "Group B", "Group C"),
+                   c("Brand X", cell, "20", "35"),
+                   c("Brand Y", "10", "30", "60"))
+        out <- suppressWarnings(ParseUserEnteredTable(m))
+        expect_false(is.numeric(out), info = cell)
+    }
+})
+
+test_that("repeated letters after a number are kept",
+{
+    m <- rbind(c("", "Group A", "Group B", "Group C"),
+               c("Brand X", "45% aA", "20%", "35%"),
+               c("Brand Y", "10%", "30%", "60%"))
+    out <- suppressWarnings(ParseUserEnteredTable(m))
+    expect_false(is.numeric(out))
+})
+
+test_that("letters past the column count are kept",
+{
+    m <- rbind(c("", "Group E", "Group F"),
+               c("Brand X", "45% aD", "20%"),
+               c("Brand Y", "10%", "30%"))
+    out <- suppressWarnings(ParseUserEnteredTable(m))
+    expect_false(is.numeric(out))
 })
 
 test_that("labels that end in letters are kept",

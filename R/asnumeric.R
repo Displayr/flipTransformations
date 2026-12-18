@@ -156,10 +156,10 @@ OneHot <- function(data, outcome = NULL)
 #' @param ncol Optional dimnsions of matrix to return if \code{drop} is false.
 #' @param drop If true (default), a vector will always be returned
 #' @noRd
-asNumeric <- function(t, nrow = 1, ncol = 1, drop = FALSE, warn = FALSE)
+asNumeric <- function(t, nrow = 1, ncol = 1, drop = FALSE, warn = FALSE, n.columns = ncol)
 {
     v <- as.vector(t)
-    out <- asNumericVector(v, remove.letters = TRUE)
+    out <- asNumericVector(v, max.letters = n.columns)
     is.percentage <- isTRUE(attr(out, "statistic") == "%")
 
     # If could not convert
@@ -185,14 +185,15 @@ isMissing <- function(t)
     return(grepl("^[[:blank:]]*(|-|\\.|N/A|NA|NaN|[M|m]issing|[I|i]nvalid)?[[:blank:]]*$", t))
 }
 
-# remove.letters is FALSE when this checks whether text is a label,
-# so that a label such as "2 Box" is not read as a number.
-asNumericVector <- function(t, remove.letters = FALSE)
+# max.letters is the number of table columns, as each comparison letter names
+# a column. It is 0 when this checks whether text is a label, so that a label
+# such as "2 Box" is not read as a number.
+asNumericVector <- function(t, max.letters = 0)
 {
     v <- gsub(",", "", TrimWhitespace(as.vector(t)))
-    if (remove.letters)
+    if (max.letters > 0)
     {
-        without.letters <- removeComparisonLetters(v)
+        without.letters <- removeComparisonLetters(v, max.letters)
         is.number <- !is.na(suppressWarnings(asNumericVector(without.letters)))
         v[is.number] <- without.letters[is.number]
     }
@@ -223,9 +224,25 @@ asNumericVector <- function(t, remove.letters = FALSE)
 # A "-" is the default symbol for a cell where no comparison was tested.
 COMPARISON_LETTERS_PATTERN <- "\\s+([A-Za-z]+|-)$"
 
-removeComparisonLetters <- function(v)
+# Units and words such as the "M" in "$1.2 M" or the "March" in "5 March"
+# are kept, because they have a letter past the column count or a repeated letter.
+removeComparisonLetters <- function(v, max.letters)
 {
-    sub(COMPARISON_LETTERS_PATTERN, "", v, perl = TRUE)
+    start <- regexpr(COMPARISON_LETTERS_PATTERN, v, perl = TRUE)
+    found <- which(!is.na(start) & start > 0)
+    suffix <- trimws(substring(v[found], start[found]))
+    valid <- vapply(suffix, isComparisonLetters, logical(1), max.letters = max.letters)
+    found <- found[valid]
+    v[found] <- substring(v[found], 1, start[found] - 1)
+    v
+}
+
+isComparisonLetters <- function(text, max.letters)
+{
+    if (text == "-")
+        return(TRUE)
+    chars <- strsplit(tolower(text), "")[[1]]
+    anyDuplicated(chars) == 0 && all(match(chars, letters) <= max.letters)
 }
 
 # Arrows (U+2190 to U+21FF) and triangles (U+25B2 to U+25C5), such as the
@@ -238,9 +255,9 @@ removeEdgeArrows <- function(v)
     gsub(EDGE_ARROW_PATTERN, "", v, perl = TRUE)
 }
 
-isTextNumeric <- function(t, allow.missing = FALSE, remove.letters = FALSE)
+isTextNumeric <- function(t, allow.missing = FALSE, max.letters = 0)
 {
-    v <- suppressWarnings(asNumericVector(t, remove.letters))
+    v <- suppressWarnings(asNumericVector(t, max.letters))
     if (allow.missing)
         return(all(!is.na(v) | t == "" | isMissing(t)))
     else
