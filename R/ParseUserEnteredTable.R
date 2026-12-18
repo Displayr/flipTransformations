@@ -156,15 +156,19 @@ removeSymbolsFromNumbers <- function(m)
 
 removeSymbols <- function(v, max.letters)
 {
-    trimmed <- TrimWhitespace(v)
+    # Only cells with an arrow or a suffix are cleaned, as the trim is slow on large tables.
+    has.symbol <- which(grepl(ARROW_PATTERN, v, perl = TRUE) |
+                        grepl(COMPARISON_LETTERS_PATTERN, v, perl = TRUE))
+    trimmed <- TrimWhitespace(v[has.symbol])
     cleaned <- removeEdgeArrows(removeComparisonLetters(trimmed, max.letters))
     use <- which(cleaned != trimmed & !is.na(suppressWarnings(asNumericVector(cleaned))))
-    v[use] <- cleaned[use]
+    v[has.symbol[use]] <- cleaned[use]
     v
 }
 
 # Arrows (U+2190 to U+21FF) and triangles (U+25B2 to U+25C5). Only arrows at the
 # start or end are removed, so "1\u21912" is not read as 12.
+ARROW_PATTERN <- "[\u2190-\u21FF\u25B2-\u25C5]"
 EDGE_ARROW_PATTERN <- "^[\u2190-\u21FF\u25B2-\u25C5\\s]+|[\u2190-\u21FF\u25B2-\u25C5\\s]+$"
 
 removeEdgeArrows <- function(v)
@@ -183,7 +187,7 @@ removeComparisonLetters <- function(v, max.letters)
 {
     start <- regexpr(COMPARISON_LETTERS_PATTERN, v, perl = TRUE)
     found <- which(!is.na(start) & start > 0)
-    suffix <- trimws(substring(v[found], start[found]), whitespace = "[\\h\\v]")
+    suffix <- gsub("^[\\h\\v]+|[\\h\\v]+$", "", substring(v[found], start[found]), perl = TRUE)
     valid <- vapply(suffix, isComparisonLetters, logical(1), max.letters = max.letters)
     found <- found[valid]
     v[found] <- substring(v[found], 1, start[found] - 1)
