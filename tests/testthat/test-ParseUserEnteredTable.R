@@ -745,6 +745,7 @@ test_that("a text table with a letter at the column count keeps its first column
     expect_true(is.data.frame(out))
     expect_equal(names(out), c("Name", "Score", "Grade"))
     expect_null(attr(out, "statistic"))
+    expect_equal(as.character(out$Grade), c("5 C", "4 B"))
 })
 
 test_that("labels that end in letters are kept",
@@ -773,4 +774,55 @@ test_that("a text table keeps its letters",
                c("Brand Y", "low", "high a"))
     expect_warning(out <- ParseUserEnteredTable(m), NA)
     expect_equal(as.character(out[1, 1]), "high b")
+})
+
+test_that("a title row does not change the letter limit",
+{
+    m <- rbind(c("Table", ""),
+               c("A", "B"),
+               c("12 b", "20"),
+               c("8", "50 a"))
+    out <- ParseUserEnteredTable(m)
+    expect_equal(unname(as.vector(out)), c(12, 8, 20, 50))
+    expect_equal(colnames(out), c("A", "B"))
+    expect_equal(attr(out, "title"), "Table")
+})
+
+test_that("empty border rows and columns do not change the letter limit",
+{
+    m <- rbind(c("", "", "", ""),
+               c("", "", "Group A", "Group B"),
+               c("", "Brand X", "45% b", "20%"),
+               c("", "Brand Y", "10%", "30% a"))
+    out <- ParseUserEnteredTable(m)
+    expect_true(is.numeric(out))
+    expect_equal(unname(as.vector(out)), c(45, 10, 20, 30))
+})
+
+test_that("a single row with a label has one fewer data column",
+{
+    out <- suppressWarnings(ParseUserEnteredTable(rbind(c("Brand X", "12 c", "20"))))
+    expect_false(is.numeric(out))
+    out <- ParseUserEnteredTable(rbind(c("Brand X", "12 b", "20")))
+    expect_equal(as.vector(out), c(12, 20))
+})
+
+test_that("a data frame removes symbols from a column of numbers",
+{
+    m <- matrix(c("12 b", "8 \u2191", "30", "50"), 2,
+                dimnames = list(c("Brand X", "Brand Y"), c("Group A", "Group B")))
+    out <- ParseUserEnteredTable(m, want.data.frame = TRUE)
+    expect_true(is.data.frame(out))
+    expect_equal(out[["Group A"]], c(12, 8))
+})
+
+test_that("a data frame keeps a column with text as entered",
+{
+    m <- rbind(c("", "Group A", "Group B"),
+               c("Brand X", "12 b", "30 \u2191"),
+               c("Brand Y", "pass", "50"))
+    out <- ParseUserEnteredTable(m, want.data.frame = TRUE, want.factors = FALSE,
+                                 want.row.names = TRUE)
+    expect_equal(out[["Group A"]], c("12 b", "pass"))
+    expect_equal(out[["Group B"]], c(30, 50))
 })

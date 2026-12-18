@@ -45,11 +45,14 @@ ParseUserEnteredTable <- function(raw.matrix,
 {
     parse <- function(m) parseEnteredTable(m, warn, want.data.frame, want.factors,
                                            want.col.names, want.row.names, us.format)
-    cleaned <- removeSymbolsFromNumbers(raw.matrix)
+    # ParseAsDataFrame removes the symbols column by column.
+    if (isTRUE(want.data.frame))
+        return(parse(raw.matrix))
+    cleaned <- tryCatch(removeSymbolsFromNumbers(raw.matrix), error = function(e) raw.matrix)
     if (!identical(cleaned, raw.matrix))
     {
-        # Use the cleaned table only when it gives numbers, so that a text table
-        # is parsed as before.
+        # Use the cleaned table only when it gives numbers. Otherwise the original
+        # table is parsed, so that its labels are found as before.
         warnings <- list()
         res <- tryCatch(withCallingHandlers(parse(cleaned), warning = function(w) {
                             warnings[[length(warnings) + 1]] <<- w
@@ -138,20 +141,29 @@ parseEnteredTable <- function(raw.matrix,
 # labels, it is not a data column, so the letter limit is one lower.
 removeSymbolsFromNumbers <- function(m)
 {
-    if (!is.character(m))
+    if (!is.character(m) || !is.matrix(m))
         return(m)
-    n.col <- NCOL(m)
-    max.letters <- n.col
-    if (NROW(m) > 1 && n.col > 1)
-    {
-        first.column <- removeSymbols(as.vector(m[-1, 1]), max.letters)
-        is.text <- !is.na(first.column) & !isMissing(first.column) &
-            is.na(suppressWarnings(asNumericVector(first.column)))
-        if (any(is.text))
-            max.letters <- n.col - 1
-    }
-    m[] <- removeSymbols(as.vector(m), max.letters)
+    m[] <- removeSymbols(as.vector(m), comparisonLetterLimit(m))
     m
+}
+
+# The number of data columns, found after the empty borders and the title are
+# removed, as the parser does. Below the header row (or in a single row), a
+# first column with text holds labels and is not a data column.
+comparisonLetterLimit <- function(m)
+{
+    m <- removeEmptyRowsAndColumns(m, drop = FALSE)
+    m <- extractTableTitle(m)
+    if (!is.null(attr(m, "title")))
+        m <- removeEmptyRowsAndColumns(m, drop = FALSE)
+    n.col <- NCOL(m)
+    if (n.col < 2)
+        return(n.col)
+    first.column <- if (NROW(m) > 1) m[-1, 1] else m[1, 1]
+    first.column <- removeSymbols(as.vector(first.column), n.col)
+    is.text <- !is.na(first.column) & !isMissing(first.column) &
+        is.na(suppressWarnings(asNumericVector(first.column)))
+    if (any(is.text)) n.col - 1 else n.col
 }
 
 removeSymbols <- function(v, max.letters)
