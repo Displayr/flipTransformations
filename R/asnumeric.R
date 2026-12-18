@@ -187,17 +187,17 @@ isMissing <- function(t)
 
 # max.letters is the number of table columns, as each comparison letter names
 # a column. It is 0 when this checks whether text is a label, so that a label
-# such as "2 Box" is not read as a number.
+# such as "2 Box" or "1.5 \u2191" is not read as a number. Only data cells
+# have their comparison letters and arrows removed.
 asNumericVector <- function(t, max.letters = 0)
 {
     v <- gsub(",", "", TrimWhitespace(as.vector(t)))
     if (max.letters > 0)
     {
-        without.letters <- removeComparisonLetters(v, max.letters)
-        is.number <- !is.na(suppressWarnings(asNumericVector(without.letters)))
-        v[is.number] <- without.letters[is.number]
+        without.symbols <- removeEdgeArrows(removeComparisonLetters(v, max.letters))
+        is.number <- !is.na(suppressWarnings(asNumericVector(without.symbols)))
+        v[is.number] <- without.symbols[is.number]
     }
-    v <- removeEdgeArrows(v)
     v <- gsub("^\\$", "", v)
 
     # Convert parentheses to negative numbers
@@ -224,13 +224,15 @@ asNumericVector <- function(t, max.letters = 0)
 # A "-" is the default symbol for a cell where no comparison was tested.
 COMPARISON_LETTERS_PATTERN <- "\\s+([A-Za-z]+|-)$"
 
-# Units and words such as the "M" in "$1.2 M" or the "March" in "5 March"
-# are kept, because they have a letter past the column count or a repeated letter.
+# Letters are removed only when they are within the column count and in ascending
+# order, as an export writes them. This keeps units and words such as "$1.2 M",
+# "12 Dec" and "5 kg". A short suffix that passes, such as the "B" in "$1.2 B",
+# is still removed.
 removeComparisonLetters <- function(v, max.letters)
 {
     start <- regexpr(COMPARISON_LETTERS_PATTERN, v, perl = TRUE)
     found <- which(!is.na(start) & start > 0)
-    suffix <- trimws(substring(v[found], start[found]))
+    suffix <- trimws(substring(v[found], start[found]), whitespace = "[\\h\\v]")
     valid <- vapply(suffix, isComparisonLetters, logical(1), max.letters = max.letters)
     found <- found[valid]
     v[found] <- substring(v[found], 1, start[found] - 1)
@@ -241,8 +243,9 @@ isComparisonLetters <- function(text, max.letters)
 {
     if (text == "-")
         return(TRUE)
-    chars <- strsplit(tolower(text), "")[[1]]
-    anyDuplicated(chars) == 0 && all(match(chars, letters) <= max.letters)
+    positions <- match(strsplit(tolower(text), "")[[1]], letters)
+    !anyNA(positions) && all(positions <= max.letters) &&
+        !is.unsorted(positions, strictly = TRUE)
 }
 
 # Arrows (U+2190 to U+21FF) and triangles (U+25B2 to U+25C5), such as the

@@ -571,6 +571,21 @@ test_that("an arrow between digits is not removed",
     expect_false(is.numeric(out))
 })
 
+test_that("numeric labels with arrows stay labels",
+{
+    m <- rbind(c("", "Group A", "Group B"),
+               c("1.5 \u2191", "12", "30"),
+               c("2.5 \u2193", "8", "50"))
+    out <- suppressWarnings(ParseUserEnteredTable(m))
+    expect_equal(dim(out), c(2, 2))
+    expect_equal(rownames(out), c("1.5 \u2191", "2.5 \u2193"))
+})
+
+test_that("ParseText keeps arrows",
+{
+    expect_false(is.numeric(ParseText("5\u2191")))
+})
+
 test_that("arrows in labels are kept",
 {
     m <- rbind(c("", "Group A", "Group B"),
@@ -638,6 +653,39 @@ test_that("units and words after numbers are kept",
         out <- suppressWarnings(ParseUserEnteredTable(m))
         expect_false(is.numeric(out), info = cell)
     }
+})
+
+test_that("units and words are kept in a table with many columns",
+{
+    tableWith <- function(cell, n.columns)
+        rbind(c("", paste("Group", seq_len(n.columns))),
+              c("Brand X", cell, rep("20", n.columns - 1)),
+              c("Brand Y", rep("30", n.columns)))
+    cases <- list(list("12 Dec", 6), list("3 Feb", 6), list("5 kg", 12),
+                  list("20 each", 8))
+    for (case in cases)
+    {
+        out <- suppressWarnings(ParseUserEnteredTable(tableWith(case[[1]], case[[2]])))
+        expect_false(is.numeric(out), info = case[[1]])
+    }
+})
+
+test_that("letters that are not in ascending order are kept",
+{
+    m <- rbind(c("", "Group A", "Group B", "Group C"),
+               c("Brand X", "45% Ca", "20%", "35%"),
+               c("Brand Y", "10%", "30%", "60%"))
+    out <- suppressWarnings(ParseUserEnteredTable(m))
+    expect_false(is.numeric(out))
+})
+
+test_that("column comparison letters after a vertical tab are removed",
+{
+    m <- rbind(c("", "Group A", "Group B"),
+               c("Brand X", "45%\vab", "20%\vb"),
+               c("Brand Y", "10%", "30%"))
+    expect_warning(out <- ParseUserEnteredTable(m), NA)
+    expect_equal(as.vector(out), c(45, 10, 20, 30))
 })
 
 test_that("repeated letters after a number are kept",
