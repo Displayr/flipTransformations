@@ -130,12 +130,6 @@ ParseAsDataFrame <- function(m, warn = TRUE, want.factors = FALSE, want.col.name
     }
 
     n.var <- ncol(df)
-    # Comparison letters name the data columns. Unless the row names were taken
-    # out, a first column of text holds labels and is not one.
-    letter.limit <- n.var
-    if (!want.row.names && n.var > 1 && identical(isTextNumeric(removeSymbols(as.character(df[[1]]), n.var),
-                                             allow.missing = TRUE), FALSE))
-        letter.limit <- n.var - 1
     for (i in 1:n.var)
     {
         v <- df[[i]]
@@ -143,9 +137,6 @@ ParseAsDataFrame <- function(m, warn = TRUE, want.factors = FALSE, want.col.name
             next
         else if (isTextNumeric(v))
             df[[i]] <- asNumericVector(v) # numeric
-        else if (!identical(without.symbols <- removeSymbols(v, letter.limit), v) &&
-                 isTRUE(isTextNumeric(without.symbols)))
-            df[[i]] <- asNumericVector(without.symbols) # numeric with arrows or letters
         else
         {
             parsed.dates <- AsDateTime(v, us.format, on.parse.failure = "silent")

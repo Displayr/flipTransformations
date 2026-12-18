@@ -807,24 +807,23 @@ test_that("a single row with a label has one fewer data column",
     expect_equal(as.vector(out), c(12, 20))
 })
 
-test_that("a data frame removes symbols from a column of numbers",
+test_that("a data frame keeps the cells as entered",
 {
     m <- matrix(c("12 b", "8 \u2191", "30", "50"), 2,
                 dimnames = list(c("Brand X", "Brand Y"), c("Group A", "Group B")))
-    out <- ParseUserEnteredTable(m, want.data.frame = TRUE)
+    out <- ParseUserEnteredTable(m, want.data.frame = TRUE, want.factors = FALSE)
     expect_true(is.data.frame(out))
-    expect_equal(out[["Group A"]], c(12, 8))
+    expect_equal(out[["Group A"]], c("12 b", "8 \u2191"))
 })
 
-test_that("a data frame keeps a column with text as entered",
+test_that("a mixed table keeps the letters in its data frame columns",
 {
-    m <- rbind(c("", "Group A", "Group B"),
-               c("Brand X", "12 b", "30 \u2191"),
-               c("Brand Y", "pass", "50"))
-    out <- ParseUserEnteredTable(m, want.data.frame = TRUE, want.factors = FALSE,
-                                 want.row.names = TRUE)
-    expect_equal(out[["Group A"]], c("12 b", "pass"))
-    expect_equal(out[["Group B"]], c(30, 50))
+    m <- rbind(c("Name", "Class", "Note"),
+               c("Ann", "1 A", "x"),
+               c("Bob", "2 B", "y"),
+               c("Cat", "1 B", "z"))
+    out <- suppressWarnings(ParseUserEnteredTable(m))
+    expect_equal(as.character(out$Class), c("1 A", "2 B", "1 B"))
 })
 
 test_that("a missing cell in a column with letters does not stop the parse",

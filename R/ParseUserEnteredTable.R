@@ -45,7 +45,7 @@ ParseUserEnteredTable <- function(raw.matrix,
 {
     parse <- function(m) parseEnteredTable(m, warn, want.data.frame, want.factors,
                                            want.col.names, want.row.names, us.format)
-    # ParseAsDataFrame removes the symbols column by column.
+    # A data frame keeps the cells as entered.
     if (isTRUE(want.data.frame))
         return(parse(raw.matrix))
     cleaned <- tryCatch(removeSymbolsFromNumbers(raw.matrix), error = function(e) raw.matrix)
