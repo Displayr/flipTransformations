@@ -617,6 +617,17 @@ test_that("column comparison letters are removed from a single column",
     expect_equal(as.vector(out), c(45, 20))
 })
 
+test_that("the no-test symbol after numbers is removed",
+{
+    m <- rbind(c("", "Group A", "Group B"),
+               c("Brand X", "45% aB", "20% -"),
+               c("Brand Y", "10% -", "30%"))
+    expect_warning(out <- ParseUserEnteredTable(m), NA)
+    expect_true(is.numeric(out))
+    expect_equal(as.vector(out), c(45, 10, 20, 30))
+    expect_equal(attr(out, "statistic"), "%")
+})
+
 test_that("labels that end in letters are kept",
 {
     m <- rbind(c("Score", "Group A", "Group B"),

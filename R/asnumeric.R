@@ -220,7 +220,8 @@ asNumericVector <- function(t, remove.letters = FALSE)
 
 # Column comparison letters that a spreadsheet export puts after a number
 # and its significance arrow, such as the "aBc" in "45% \u2191 aBc".
-COMPARISON_LETTERS_PATTERN <- "\\s+[A-Za-z]+$"
+# A "-" is the default symbol for a cell where no comparison was tested.
+COMPARISON_LETTERS_PATTERN <- "\\s+([A-Za-z]+|-)$"
 
 removeComparisonLetters <- function(v)
 {
