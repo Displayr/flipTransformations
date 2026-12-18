@@ -43,6 +43,40 @@ ParseUserEnteredTable <- function(raw.matrix,
                                   want.row.names = FALSE,
                                   us.format = NULL)
 {
+    parse <- function(m) parseEnteredTable(m, warn, want.data.frame, want.factors,
+                                           want.col.names, want.row.names, us.format)
+    # A data frame keeps the cells as entered.
+    if (isTRUE(want.data.frame))
+        return(parse(raw.matrix))
+    cleaned <- tryCatch(removeSymbolsFromNumbers(raw.matrix), error = function(e) raw.matrix)
+    if (!identical(cleaned, raw.matrix))
+    {
+        # Use the cleaned table only when it gives numbers. Otherwise the original
+        # table is parsed, so that its labels are found as before.
+        warnings <- list()
+        res <- tryCatch(withCallingHandlers(parse(cleaned), warning = function(w) {
+                            warnings[[length(warnings) + 1]] <<- w
+                            invokeRestart("muffleWarning")
+                        }),
+                        error = function(e) NULL)
+        if (is.numeric(res))
+        {
+            for (w in warnings)
+                warning(w)
+            return(res)
+        }
+    }
+    parse(raw.matrix)
+}
+
+parseEnteredTable <- function(raw.matrix,
+                              warn = TRUE,
+                              want.data.frame = FALSE,
+                              want.factors = TRUE,
+                              want.col.names = TRUE,
+                              want.row.names = FALSE,
+                              us.format = NULL)
+{
     if (all(raw.matrix == ""))
         StopForUserError("no data has been entered")
 
@@ -98,6 +132,89 @@ ParseUserEnteredTable <- function(raw.matrix,
     if (keep.row.names)
         rownames(res) <- tail(old.row.names, nrow(res))
     return(res)
+}
+
+# Tables exported from other software can have significance arrows, column
+# comparison letters and a no-test symbol next to numbers, such as "45% \u2191 aBc".
+# This removes them from each cell that is a number without them. Comparison
+# letters name the data columns. If the first column holds text, such as row
+# labels, it is not a data column, so the letter limit is one lower.
+removeSymbolsFromNumbers <- function(m)
+{
+    if (!is.character(m) || !is.matrix(m))
+        return(m)
+    m[] <- removeSymbols(as.vector(m), comparisonLetterLimit(m))
+    m
+}
+
+# The number of data columns, found after the empty borders and the title are
+# removed, as the parser does. Below the header row (or in a single row), a
+# first column with text holds labels and is not a data column.
+comparisonLetterLimit <- function(m)
+{
+    m <- removeEmptyRowsAndColumns(m, drop = FALSE)
+    m <- extractTableTitle(m)
+    if (!is.null(attr(m, "title")))
+        m <- removeEmptyRowsAndColumns(m, drop = FALSE)
+    n.col <- NCOL(m)
+    if (n.col < 2)
+        return(n.col)
+    first.column <- if (NROW(m) > 1) m[-1, 1] else m[1, 1]
+    first.column <- removeSymbols(as.vector(first.column), n.col)
+    is.text <- !is.na(first.column) & !isMissing(first.column) &
+        is.na(suppressWarnings(asNumericVector(first.column)))
+    if (any(is.text)) n.col - 1 else n.col
+}
+
+removeSymbols <- function(v, max.letters)
+{
+    # Only cells with an arrow or a suffix are cleaned, as the trim is slow on large tables.
+    # The cells are not trimmed yet, so this check allows whitespace after the suffix.
+    has.symbol <- which(grepl(ARROW_PATTERN, v, perl = TRUE) |
+                        grepl(UNTRIMMED_SUFFIX_PATTERN, v, perl = TRUE))
+    trimmed <- TrimWhitespace(v[has.symbol])
+    cleaned <- removeEdgeArrows(removeComparisonLetters(trimmed, max.letters))
+    use <- which(cleaned != trimmed & !is.na(suppressWarnings(asNumericVector(cleaned))))
+    v[has.symbol[use]] <- cleaned[use]
+    v
+}
+
+# Arrows (U+2190 to U+21FF) and triangles (U+25B2 to U+25C5). Only arrows at the
+# start or end are removed, so "1\u21912" is not read as 12.
+ARROW_PATTERN <- "[\u2190-\u21FF\u25B2-\u25C5]"
+EDGE_ARROW_PATTERN <- "^[\u2190-\u21FF\u25B2-\u25C5\\s]+|[\u2190-\u21FF\u25B2-\u25C5\\s]+$"
+
+removeEdgeArrows <- function(v)
+{
+    gsub(EDGE_ARROW_PATTERN, "", v, perl = TRUE)
+}
+
+# Comparison letters after a number, or the default no-test symbol "-".
+COMPARISON_LETTERS_PATTERN <- "\\s+([A-Za-z]+|-)$"
+UNTRIMMED_SUFFIX_PATTERN <- "[\\h\\v]([A-Za-z]+|-)[\\h\\v]*$"
+
+# Letters are removed only when they are within the column count and in ascending
+# order, as an export writes them. This keeps units and words such as "$1.2 M",
+# "12 Dec" and "5 kg". A short suffix that passes, such as the "B" in "$1.2 B",
+# is still removed.
+removeComparisonLetters <- function(v, max.letters)
+{
+    start <- regexpr(COMPARISON_LETTERS_PATTERN, v, perl = TRUE)
+    found <- which(!is.na(start) & start > 0)
+    suffix <- gsub("^[\\h\\v]+|[\\h\\v]+$", "", substring(v[found], start[found]), perl = TRUE)
+    valid <- vapply(suffix, isComparisonLetters, logical(1), max.letters = max.letters)
+    found <- found[valid]
+    v[found] <- substring(v[found], 1, start[found] - 1)
+    v
+}
+
+isComparisonLetters <- function(text, max.letters)
+{
+    if (text == "-")
+        return(TRUE)
+    positions <- match(strsplit(tolower(text), "")[[1]], letters)
+    !anyNA(positions) && all(positions <= max.letters) &&
+        !is.unsorted(positions, strictly = TRUE)
 }
 
 extractTableTitle <- function(x)
