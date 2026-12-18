@@ -156,10 +156,10 @@ OneHot <- function(data, outcome = NULL)
 #' @param ncol Optional dimnsions of matrix to return if \code{drop} is false.
 #' @param drop If true (default), a vector will always be returned
 #' @noRd
-asNumeric <- function(t, nrow = 1, ncol = 1, drop = FALSE, warn = FALSE, n.columns = ncol)
+asNumeric <- function(t, nrow = 1, ncol = 1, drop = FALSE, warn = FALSE)
 {
     v <- as.vector(t)
-    out <- asNumericVector(v, max.letters = n.columns)
+    out <- asNumericVector(v)
     is.percentage <- isTRUE(attr(out, "statistic") == "%")
 
     # If could not convert
@@ -185,19 +185,9 @@ isMissing <- function(t)
     return(grepl("^[[:blank:]]*(|-|\\.|N/A|NA|NaN|[M|m]issing|[I|i]nvalid)?[[:blank:]]*$", t))
 }
 
-# max.letters is the number of table columns, as each comparison letter names
-# a column. It is 0 when this checks whether text is a label, so that a label
-# such as "2 Box" or "1.5 \u2191" is not read as a number. Only data cells
-# have their comparison letters and arrows removed.
-asNumericVector <- function(t, max.letters = 0)
+asNumericVector <- function(t)
 {
     v <- gsub(",", "", TrimWhitespace(as.vector(t)))
-    if (max.letters > 0)
-    {
-        without.symbols <- removeEdgeArrows(removeComparisonLetters(v, max.letters))
-        is.number <- !is.na(suppressWarnings(asNumericVector(without.symbols)))
-        v[is.number] <- without.symbols[is.number]
-    }
     v <- gsub("^\\$", "", v)
 
     # Convert parentheses to negative numbers
@@ -219,48 +209,9 @@ asNumericVector <- function(t, max.letters = 0)
     return(result)
 }
 
-# Column comparison letters that a spreadsheet export puts after a number
-# and its significance arrow, such as the "aBc" in "45% \u2191 aBc".
-# A "-" is the default symbol for a cell where no comparison was tested.
-COMPARISON_LETTERS_PATTERN <- "\\s+([A-Za-z]+|-)$"
-
-# Letters are removed only when they are within the column count and in ascending
-# order, as an export writes them. This keeps units and words such as "$1.2 M",
-# "12 Dec" and "5 kg". A short suffix that passes, such as the "B" in "$1.2 B",
-# is still removed.
-removeComparisonLetters <- function(v, max.letters)
+isTextNumeric <- function(t, allow.missing = FALSE)
 {
-    start <- regexpr(COMPARISON_LETTERS_PATTERN, v, perl = TRUE)
-    found <- which(!is.na(start) & start > 0)
-    suffix <- trimws(substring(v[found], start[found]), whitespace = "[\\h\\v]")
-    valid <- vapply(suffix, isComparisonLetters, logical(1), max.letters = max.letters)
-    found <- found[valid]
-    v[found] <- substring(v[found], 1, start[found] - 1)
-    v
-}
-
-isComparisonLetters <- function(text, max.letters)
-{
-    if (text == "-")
-        return(TRUE)
-    positions <- match(strsplit(tolower(text), "")[[1]], letters)
-    !anyNA(positions) && all(positions <= max.letters) &&
-        !is.unsorted(positions, strictly = TRUE)
-}
-
-# Arrows (U+2190 to U+21FF) and triangles (U+25B2 to U+25C5), such as the
-# significance arrows that tables copied from other software put next to numbers.
-EDGE_ARROW_PATTERN <- "^[\u2190-\u21FF\u25B2-\u25C5\\s]+|[\u2190-\u21FF\u25B2-\u25C5\\s]+$"
-
-# Only arrows at the start or end are removed, so "1\u21912" is not read as 12.
-removeEdgeArrows <- function(v)
-{
-    gsub(EDGE_ARROW_PATTERN, "", v, perl = TRUE)
-}
-
-isTextNumeric <- function(t, allow.missing = FALSE, max.letters = 0)
-{
-    v <- suppressWarnings(asNumericVector(t, max.letters))
+    v <- suppressWarnings(asNumericVector(t))
     if (allow.missing)
         return(all(!is.na(v) | t == "" | isMissing(t)))
     else

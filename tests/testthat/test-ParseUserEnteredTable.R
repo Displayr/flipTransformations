@@ -571,14 +571,14 @@ test_that("an arrow between digits is not removed",
     expect_false(is.numeric(out))
 })
 
-test_that("numeric labels with arrows stay labels",
+test_that("a first column of numbers with arrows is data",
 {
     m <- rbind(c("", "Group A", "Group B"),
                c("1.5 \u2191", "12", "30"),
                c("2.5 \u2193", "8", "50"))
     out <- suppressWarnings(ParseUserEnteredTable(m))
-    expect_equal(dim(out), c(2, 2))
-    expect_equal(rownames(out), c("1.5 \u2191", "2.5 \u2193"))
+    expect_equal(dim(out), c(2, 3))
+    expect_equal(as.vector(out), c(1.5, 2.5, 12, 8, 30, 50))
 })
 
 test_that("ParseText keeps arrows",

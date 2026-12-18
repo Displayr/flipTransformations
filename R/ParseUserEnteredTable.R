@@ -43,6 +43,37 @@ ParseUserEnteredTable <- function(raw.matrix,
                                   want.row.names = FALSE,
                                   us.format = NULL)
 {
+    parse <- function(m) parseEnteredTable(m, warn, want.data.frame, want.factors,
+                                           want.col.names, want.row.names, us.format)
+    cleaned <- removeSymbolsFromNumbers(raw.matrix)
+    if (!identical(cleaned, raw.matrix))
+    {
+        # Use the cleaned table only when it gives numbers, so that a text table
+        # is parsed as before.
+        warnings <- list()
+        res <- tryCatch(withCallingHandlers(parse(cleaned), warning = function(w) {
+                            warnings[[length(warnings) + 1]] <<- w
+                            invokeRestart("muffleWarning")
+                        }),
+                        error = function(e) NULL)
+        if (is.numeric(res))
+        {
+            for (w in warnings)
+                warning(w)
+            return(res)
+        }
+    }
+    parse(raw.matrix)
+}
+
+parseEnteredTable <- function(raw.matrix,
+                              warn = TRUE,
+                              want.data.frame = FALSE,
+                              want.factors = TRUE,
+                              want.col.names = TRUE,
+                              want.row.names = FALSE,
+                              us.format = NULL)
+{
     if (all(raw.matrix == ""))
         StopForUserError("no data has been entered")
 
@@ -98,6 +129,74 @@ ParseUserEnteredTable <- function(raw.matrix,
     if (keep.row.names)
         rownames(res) <- tail(old.row.names, nrow(res))
     return(res)
+}
+
+# Tables exported from other software can have significance arrows, column
+# comparison letters and a no-test symbol next to numbers, such as "45% \u2191 aBc".
+# This removes them from each cell that is a number without them. Comparison
+# letters name the data columns. If the first column holds text, such as row
+# labels, it is not a data column, so the letter limit is one lower.
+removeSymbolsFromNumbers <- function(m)
+{
+    if (!is.character(m))
+        return(m)
+    n.col <- NCOL(m)
+    max.letters <- n.col
+    if (NROW(m) > 1 && n.col > 1)
+    {
+        first.column <- removeSymbols(as.vector(m[-1, 1]), max.letters)
+        is.text <- !is.na(first.column) & !isMissing(first.column) &
+            is.na(suppressWarnings(asNumericVector(first.column)))
+        if (any(is.text))
+            max.letters <- n.col - 1
+    }
+    m[] <- removeSymbols(as.vector(m), max.letters)
+    m
+}
+
+removeSymbols <- function(v, max.letters)
+{
+    trimmed <- TrimWhitespace(v)
+    cleaned <- removeEdgeArrows(removeComparisonLetters(trimmed, max.letters))
+    use <- which(cleaned != trimmed & !is.na(suppressWarnings(asNumericVector(cleaned))))
+    v[use] <- cleaned[use]
+    v
+}
+
+# Arrows (U+2190 to U+21FF) and triangles (U+25B2 to U+25C5). Only arrows at the
+# start or end are removed, so "1\u21912" is not read as 12.
+EDGE_ARROW_PATTERN <- "^[\u2190-\u21FF\u25B2-\u25C5\\s]+|[\u2190-\u21FF\u25B2-\u25C5\\s]+$"
+
+removeEdgeArrows <- function(v)
+{
+    gsub(EDGE_ARROW_PATTERN, "", v, perl = TRUE)
+}
+
+# Comparison letters after a number, or the default no-test symbol "-".
+COMPARISON_LETTERS_PATTERN <- "\\s+([A-Za-z]+|-)$"
+
+# Letters are removed only when they are within the column count and in ascending
+# order, as an export writes them. This keeps units and words such as "$1.2 M",
+# "12 Dec" and "5 kg". A short suffix that passes, such as the "B" in "$1.2 B",
+# is still removed.
+removeComparisonLetters <- function(v, max.letters)
+{
+    start <- regexpr(COMPARISON_LETTERS_PATTERN, v, perl = TRUE)
+    found <- which(!is.na(start) & start > 0)
+    suffix <- trimws(substring(v[found], start[found]), whitespace = "[\\h\\v]")
+    valid <- vapply(suffix, isComparisonLetters, logical(1), max.letters = max.letters)
+    found <- found[valid]
+    v[found] <- substring(v[found], 1, start[found] - 1)
+    v
+}
+
+isComparisonLetters <- function(text, max.letters)
+{
+    if (text == "-")
+        return(TRUE)
+    positions <- match(strsplit(tolower(text), "")[[1]], letters)
+    !anyNA(positions) && all(positions <= max.letters) &&
+        !is.unsorted(positions, strictly = TRUE)
 }
 
 extractTableTitle <- function(x)
@@ -169,8 +268,7 @@ parseAsVectorOrMatrix <- function(m, warn = FALSE)
 
         # Check if entries are dates - note we retain them as characters
         # But we want to know if there is a column heading
-        n.columns <- if (n.row == 1) n.col - 1 else 1
-        out <- asNumeric(vm[-1], drop = TRUE, warn = warn, n.columns = n.columns)
+        out <- asNumeric(vm[-1], drop = TRUE, warn = warn)
         if (!is.numeric(out))
         {
             if (IsDateTime(vm[1]) == IsDateTime(vm[-1]))
@@ -189,65 +287,20 @@ parseAsVectorOrMatrix <- function(m, warn = FALSE)
         return(out)
     }
 
-    # When the data are not numbers with the labels found while comparison letters
-    # are removed, use the labels found without letter removal, which are the
-    # labels that a text table gets.
-    labels <- findLabels(m, n.col)
-    out <- convertWithLabels(m, labels[1], labels[2])
-    if (is.character(out))
-    {
-        labels <- findLabels(m, 0)
-        out <- convertWithLabels(m, labels[1], labels[2])
-    }
-    row.names.given <- labels[1]
-    col.names.given <- labels[2]
-    if (warn && is.character(out))
-        warning("The entered data could not be interpreted.")
-
-    # Save state of row/column names for ParseAsDataFrame
-    attr(out, "row.names.given") <- row.names.given
-    attr(out, "col.names.given") <- col.names.given
-
-    # Vectors with attributes cannot be printed because of RS-3402
-    # This is now fixed in Q 5.2.7+, but we retain support for older versions
-    # by converting to a matrix if necessary
-    if (!is.null(attr(out, "statistic")) && (is.null(dim(out)) || length(dim(out)) == 1))
-    {
-        tmp <- attr(out, "statistic")
-        out <- as.matrix(out)
-        attr(out, "statistic") <- tmp
-    }
-    out
-}
-
-
-# Returns c(row.names.given, col.names.given). max.letters is the most comparison
-# letters that a data cell can have, or 0 to keep the letters.
-findLabels <- function(m, max.letters)
-{
+    data.attribute <- NULL
     row.names.given <- isPossibleLabel(m[-1,1])
     col.names.given <- isPossibleLabel(m[1,-1])
-    # Text that reads as numbers only after comparison letters are removed,
-    # such as "12 b", may be data, so the checks below decide.
-    if (isTRUE(row.names.given) && isNumberOnlyWithoutLetters(m[-1,1], max.letters))
-        row.names.given <- NA
-    if (isTRUE(col.names.given) && isNumberOnlyWithoutLetters(m[1,-1], max.letters))
-        col.names.given <- NA
 
     # If input data is text, we assume there no row labels unless statistic is supplied
-    # The row labels are not known yet, so max.letters is the most columns the data can have.
-    if (any(!isTextNumeric(m[-1,-1], allow.missing = TRUE, max.letters = max.letters)))
+    if (any(!isTextNumeric(m[-1,-1], allow.missing = TRUE)))
         row.names.given <- isQStatistic(m[1,1])
 
     # Handling ambiguous row/column labels
     if (is.na(row.names.given) || is.na(col.names.given))
     {
         # If input data are percentages then we can do more tests
-        .is_pct <- function(x, max.letters = 0) {
-            tmp <- asNumericVector(x, max.letters)
-            return(isTRUE(grepl("%", attr(tmp, "statistic"))))
-        }
-        if (.is_pct(m[-1,-1], max.letters = max.letters))
+        .is_pct <- function(x) { tmp <- asNumericVector(x); return(isTRUE(grepl("%", attr(tmp, "statistic")))) }
+        if (.is_pct(m[-1,-1]))
         {
             if (is.na(row.names.given))
                 row.names.given <- !.is_pct(m[-1,1])
@@ -275,7 +328,7 @@ findLabels <- function(m, max.letters)
                 row.names.given <- FALSE
             else
             {
-                if (nchar(m[1,1]) > 0 && !isTextNumeric(m[1,1], max.letters = max.letters))
+                if (nchar(m[1,1]) > 0 && !isTextNumeric(m[1,1]))
                 {
                     # at least one of them is a label
                     # but which one (or both) is unclear
@@ -290,14 +343,7 @@ findLabels <- function(m, max.letters)
             }
         }
     }
-    c(row.names.given, col.names.given)
-}
 
-convertWithLabels <- function(m, row.names.given, col.names.given)
-{
-    n.row <- NROW(m)
-    n.col <- NCOL(m)
-    data.attribute <- NULL
     if (row.names.given && col.names.given)
     {
         out <- asNumeric(m[2:n.row, 2:n.col, drop = FALSE], n.row-1, n.col-1)
@@ -320,8 +366,25 @@ convertWithLabels <- function(m, row.names.given, col.names.given)
 
     if (!is.null(data.attribute))
         attr(out, "statistic") <- data.attribute
+    if (warn && is.character(out))
+        warning("The entered data could not be interpreted.")
+
+    # Save state of row/column names for ParseAsDataFrame
+    attr(out, "row.names.given") <- row.names.given
+    attr(out, "col.names.given") <- col.names.given
+
+    # Vectors with attributes cannot be printed because of RS-3402
+    # This is now fixed in Q 5.2.7+, but we retain support for older versions
+    # by converting to a matrix if necessary
+    if (!is.null(attr(out, "statistic")) && (is.null(dim(out)) || length(dim(out)) == 1))
+    {
+        tmp <- attr(out, "statistic")
+        out <- as.matrix(out)
+        attr(out, "statistic") <- tmp
+    }
     out
 }
+
 
 isQStatistic <- function(x)
 {
@@ -346,12 +409,6 @@ isQStatistic <- function(x)
         "Unique Text", "Upper Confidence Interval",
         "Upper Confident Interval %", "Values", "z-Statistic")
     return(x %in% statistic.list)
-}
-
-isNumberOnlyWithoutLetters <- function(t, max.letters)
-{
-    isTextNumeric(t, allow.missing = TRUE, max.letters = max.letters) &&
-        !isTextNumeric(t, allow.missing = TRUE)
 }
 
 # Returns a logical indicating whether the vector of text might be a label
