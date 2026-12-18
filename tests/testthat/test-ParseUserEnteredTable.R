@@ -736,6 +736,17 @@ test_that("a table with letters and no labels stays data",
     expect_equal(as.vector(out), c(12, 8, 30, 50, 40, 60))
 })
 
+test_that("a text table with a letter at the column count keeps its first column",
+{
+    m <- rbind(c("Name", "Score", "Grade"),
+               c("Ann", "12", "5 C"),
+               c("Bob", "8", "4 B"))
+    out <- suppressWarnings(ParseUserEnteredTable(m))
+    expect_true(is.data.frame(out))
+    expect_equal(names(out), c("Name", "Score", "Grade"))
+    expect_null(attr(out, "statistic"))
+})
+
 test_that("labels that end in letters are kept",
 {
     m <- rbind(c("Score", "Group A", "Group B"),

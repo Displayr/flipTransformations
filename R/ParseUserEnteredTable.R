@@ -189,19 +189,54 @@ parseAsVectorOrMatrix <- function(m, warn = FALSE)
         return(out)
     }
 
-    data.attribute <- NULL
+    # When the data are not numbers with the labels found while comparison letters
+    # are removed, use the labels found without letter removal, which are the
+    # labels that a text table gets.
+    labels <- findLabels(m, n.col)
+    out <- convertWithLabels(m, labels[1], labels[2])
+    if (is.character(out))
+    {
+        labels <- findLabels(m, 0)
+        out <- convertWithLabels(m, labels[1], labels[2])
+    }
+    row.names.given <- labels[1]
+    col.names.given <- labels[2]
+    if (warn && is.character(out))
+        warning("The entered data could not be interpreted.")
+
+    # Save state of row/column names for ParseAsDataFrame
+    attr(out, "row.names.given") <- row.names.given
+    attr(out, "col.names.given") <- col.names.given
+
+    # Vectors with attributes cannot be printed because of RS-3402
+    # This is now fixed in Q 5.2.7+, but we retain support for older versions
+    # by converting to a matrix if necessary
+    if (!is.null(attr(out, "statistic")) && (is.null(dim(out)) || length(dim(out)) == 1))
+    {
+        tmp <- attr(out, "statistic")
+        out <- as.matrix(out)
+        attr(out, "statistic") <- tmp
+    }
+    out
+}
+
+
+# Returns c(row.names.given, col.names.given). max.letters is the most comparison
+# letters that a data cell can have, or 0 to keep the letters.
+findLabels <- function(m, max.letters)
+{
     row.names.given <- isPossibleLabel(m[-1,1])
     col.names.given <- isPossibleLabel(m[1,-1])
     # Text that reads as numbers only after comparison letters are removed,
     # such as "12 b", may be data, so the checks below decide.
-    if (isTRUE(row.names.given) && isNumberOnlyWithoutLetters(m[-1,1], n.col))
+    if (isTRUE(row.names.given) && isNumberOnlyWithoutLetters(m[-1,1], max.letters))
         row.names.given <- NA
-    if (isTRUE(col.names.given) && isNumberOnlyWithoutLetters(m[1,-1], n.col))
+    if (isTRUE(col.names.given) && isNumberOnlyWithoutLetters(m[1,-1], max.letters))
         col.names.given <- NA
 
     # If input data is text, we assume there no row labels unless statistic is supplied
-    # The row labels are not known yet, so n.col is the most columns the data can have.
-    if (any(!isTextNumeric(m[-1,-1], allow.missing = TRUE, max.letters = n.col)))
+    # The row labels are not known yet, so max.letters is the most columns the data can have.
+    if (any(!isTextNumeric(m[-1,-1], allow.missing = TRUE, max.letters = max.letters)))
         row.names.given <- isQStatistic(m[1,1])
 
     # Handling ambiguous row/column labels
@@ -212,7 +247,7 @@ parseAsVectorOrMatrix <- function(m, warn = FALSE)
             tmp <- asNumericVector(x, max.letters)
             return(isTRUE(grepl("%", attr(tmp, "statistic"))))
         }
-        if (.is_pct(m[-1,-1], max.letters = n.col))
+        if (.is_pct(m[-1,-1], max.letters = max.letters))
         {
             if (is.na(row.names.given))
                 row.names.given <- !.is_pct(m[-1,1])
@@ -240,7 +275,7 @@ parseAsVectorOrMatrix <- function(m, warn = FALSE)
                 row.names.given <- FALSE
             else
             {
-                if (nchar(m[1,1]) > 0 && !isTextNumeric(m[1,1], max.letters = n.col))
+                if (nchar(m[1,1]) > 0 && !isTextNumeric(m[1,1], max.letters = max.letters))
                 {
                     # at least one of them is a label
                     # but which one (or both) is unclear
@@ -255,7 +290,14 @@ parseAsVectorOrMatrix <- function(m, warn = FALSE)
             }
         }
     }
+    c(row.names.given, col.names.given)
+}
 
+convertWithLabels <- function(m, row.names.given, col.names.given)
+{
+    n.row <- NROW(m)
+    n.col <- NCOL(m)
+    data.attribute <- NULL
     if (row.names.given && col.names.given)
     {
         out <- asNumeric(m[2:n.row, 2:n.col, drop = FALSE], n.row-1, n.col-1)
@@ -278,25 +320,8 @@ parseAsVectorOrMatrix <- function(m, warn = FALSE)
 
     if (!is.null(data.attribute))
         attr(out, "statistic") <- data.attribute
-    if (warn && is.character(out))
-        warning("The entered data could not be interpreted.")
-
-    # Save state of row/column names for ParseAsDataFrame
-    attr(out, "row.names.given") <- row.names.given
-    attr(out, "col.names.given") <- col.names.given
-
-    # Vectors with attributes cannot be printed because of RS-3402
-    # This is now fixed in Q 5.2.7+, but we retain support for older versions
-    # by converting to a matrix if necessary
-    if (!is.null(attr(out, "statistic")) && (is.null(dim(out)) || length(dim(out)) == 1))
-    {
-        tmp <- attr(out, "statistic")
-        out <- as.matrix(out)
-        attr(out, "statistic") <- tmp
-    }
     out
 }
-
 
 isQStatistic <- function(x)
 {
