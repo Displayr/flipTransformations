@@ -706,6 +706,36 @@ test_that("letters past the column count are kept",
     expect_false(is.numeric(out))
 })
 
+test_that("a first data column with letters stays data",
+{
+    m <- rbind(c("Group A", "Group B", "Group C"),
+               c("12 b", "30", "40"),
+               c("8", "50 a", "60"))
+    out <- suppressWarnings(ParseUserEnteredTable(m))
+    expect_equal(dim(out), c(2, 3))
+    expect_equal(colnames(out), c("Group A", "Group B", "Group C"))
+    expect_equal(as.vector(out), c(12, 8, 30, 50, 40, 60))
+})
+
+test_that("a first data row with letters stays data",
+{
+    m <- rbind(c("Brand X", "12 b", "30"),
+               c("Brand Y", "8", "50 a"))
+    out <- suppressWarnings(ParseUserEnteredTable(m))
+    expect_equal(dim(out), c(2, 2))
+    expect_equal(rownames(out), c("Brand X", "Brand Y"))
+    expect_equal(as.vector(out), c(12, 8, 30, 50))
+})
+
+test_that("a table with letters and no labels stays data",
+{
+    m <- rbind(c("12 b", "30", "40"),
+               c("8", "50 a", "60"))
+    out <- suppressWarnings(ParseUserEnteredTable(m))
+    expect_equal(dim(out), c(2, 3))
+    expect_equal(as.vector(out), c(12, 8, 30, 50, 40, 60))
+})
+
 test_that("labels that end in letters are kept",
 {
     m <- rbind(c("Score", "Group A", "Group B"),

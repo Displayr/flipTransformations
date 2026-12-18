@@ -192,6 +192,12 @@ parseAsVectorOrMatrix <- function(m, warn = FALSE)
     data.attribute <- NULL
     row.names.given <- isPossibleLabel(m[-1,1])
     col.names.given <- isPossibleLabel(m[1,-1])
+    # Text that reads as numbers only after comparison letters are removed,
+    # such as "12 b", may be data, so the checks below decide.
+    if (isTRUE(row.names.given) && isNumberOnlyWithoutLetters(m[-1,1], n.col))
+        row.names.given <- NA
+    if (isTRUE(col.names.given) && isNumberOnlyWithoutLetters(m[1,-1], n.col))
+        col.names.given <- NA
 
     # If input data is text, we assume there no row labels unless statistic is supplied
     # The row labels are not known yet, so n.col is the most columns the data can have.
@@ -234,7 +240,7 @@ parseAsVectorOrMatrix <- function(m, warn = FALSE)
                 row.names.given <- FALSE
             else
             {
-                if (nchar(m[1,1]) > 0 && !isTextNumeric(m[1,1]))
+                if (nchar(m[1,1]) > 0 && !isTextNumeric(m[1,1], max.letters = n.col))
                 {
                     # at least one of them is a label
                     # but which one (or both) is unclear
@@ -315,6 +321,12 @@ isQStatistic <- function(x)
         "Unique Text", "Upper Confidence Interval",
         "Upper Confident Interval %", "Values", "z-Statistic")
     return(x %in% statistic.list)
+}
+
+isNumberOnlyWithoutLetters <- function(t, max.letters)
+{
+    isTextNumeric(t, allow.missing = TRUE, max.letters = max.letters) &&
+        !isTextNumeric(t, allow.missing = TRUE)
 }
 
 # Returns a logical indicating whether the vector of text might be a label
