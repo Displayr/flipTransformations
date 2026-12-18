@@ -542,3 +542,105 @@ test_that("Character matrix with NAs", {
     expect_equal(dimnames(res), dimnames(xx))
 })
 
+test_that("arrows next to numbers are removed without a warning",
+{
+    m <- rbind(c("", "Group A", "Group B"),
+               c("Brand X", "12% \u25B2", "30%"),
+               c("Brand Y", "\u25BC 8%", "50%\u2191"))
+    expect_warning(out <- ParseUserEnteredTable(m), NA)
+    expect_true(is.numeric(out))
+    expect_equal(as.vector(out), c(12, 8, 30, 50))
+    expect_equal(attr(out, "statistic"), "%")
+    expect_equal(rownames(out), c("Brand X", "Brand Y"))
+})
+
+test_that("arrows next to numbers are removed when the table has dimnames",
+{
+    m <- matrix(c("1.5\u25B2", "2", "3", "4\u25BC"), 2, 2,
+                dimnames = list(c("Brand X", "Brand Y"), c("Group A", "Group B")))
+    expect_warning(out <- ParseUserEnteredTable(m), NA)
+    expect_equal(out, matrix(c(1.5, 2, 3, 4), 2, 2, dimnames = dimnames(m)))
+})
+
+test_that("an arrow between digits is not removed",
+{
+    m <- rbind(c("", "Group A", "Group B"),
+               c("Brand X", "1\u21912", "30"),
+               c("Brand Y", "8", "50"))
+    out <- suppressWarnings(ParseUserEnteredTable(m))
+    expect_false(is.numeric(out))
+})
+
+test_that("arrows in labels are kept",
+{
+    m <- rbind(c("", "Group A", "Group B"),
+               c("\u2191 Up", "12\u25B2", "30"),
+               c("\u2193 Down", "8", "50"))
+    out <- suppressWarnings(ParseUserEnteredTable(m))
+    expect_true(is.numeric(out))
+    expect_equal(rownames(out), c("\u2191 Up", "\u2193 Down"))
+})
+
+test_that("column comparison letters after numbers are removed without a warning",
+{
+    m <- rbind(c("", "Group A", "Group B", "Group C"),
+               c("Brand X", "45% \u2191 bC", "20%", "35%"),
+               c("Brand Y", "10%", "30%       a", "60% \u2193 aB"))
+    expect_warning(out <- ParseUserEnteredTable(m), NA)
+    expect_true(is.numeric(out))
+    expect_equal(as.vector(out), c(45, 10, 20, 30, 35, 60))
+    expect_equal(attr(out, "statistic"), "%")
+    expect_equal(rownames(out), c("Brand X", "Brand Y"))
+})
+
+test_that("column comparison letters on a new line after numbers are removed",
+{
+    m <- rbind(c("", "Group A", "Group B"),
+               c("Brand X", "12\nb", "30"),
+               c("Brand Y", "8", "50\na"))
+    expect_warning(out <- ParseUserEnteredTable(m), NA)
+    expect_equal(as.vector(out), c(12, 8, 30, 50))
+})
+
+test_that("column comparison letters are removed when the table has dimnames",
+{
+    m <- matrix(c("1.5 b", "2", "3", "4 a"), 2, 2,
+                dimnames = list(c("Brand X", "Brand Y"), c("Group A", "Group B")))
+    expect_warning(out <- ParseUserEnteredTable(m), NA)
+    expect_equal(out, matrix(c(1.5, 2, 3, 4), 2, 2, dimnames = dimnames(m)))
+})
+
+test_that("column comparison letters are removed from a single column",
+{
+    m <- cbind(c("", "Brand X", "Brand Y"), c("Group A", "45% b", "20%"))
+    expect_warning(out <- ParseUserEnteredTable(m), NA)
+    expect_equal(as.vector(out), c(45, 20))
+})
+
+test_that("labels that end in letters are kept",
+{
+    m <- rbind(c("Score", "Group A", "Group B"),
+               c("2 Box", "12 b", "30"),
+               c("3 Box", "8", "50"))
+    out <- suppressWarnings(ParseUserEnteredTable(m))
+    expect_true(is.numeric(out))
+    expect_equal(rownames(out), c("2 Box", "3 Box"))
+})
+
+test_that("letters that touch a number are not removed",
+{
+    m <- rbind(c("", "Group A", "Group B"),
+               c("Brand X", "12ab", "30"),
+               c("Brand Y", "8", "50"))
+    out <- suppressWarnings(ParseUserEnteredTable(m))
+    expect_false(is.numeric(out))
+})
+
+test_that("a text table keeps its letters",
+{
+    m <- rbind(c("", "Group A", "Group B"),
+               c("Brand X", "high b", "low"),
+               c("Brand Y", "low", "high a"))
+    expect_warning(out <- ParseUserEnteredTable(m), NA)
+    expect_equal(as.character(out[1, 1]), "high b")
+})

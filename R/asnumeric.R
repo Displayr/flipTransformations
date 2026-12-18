@@ -159,7 +159,7 @@ OneHot <- function(data, outcome = NULL)
 asNumeric <- function(t, nrow = 1, ncol = 1, drop = FALSE, warn = FALSE)
 {
     v <- as.vector(t)
-    out <- asNumericVector(v)
+    out <- asNumericVector(v, remove.letters = TRUE)
     is.percentage <- isTRUE(attr(out, "statistic") == "%")
 
     # If could not convert
@@ -185,9 +185,18 @@ isMissing <- function(t)
     return(grepl("^[[:blank:]]*(|-|\\.|N/A|NA|NaN|[M|m]issing|[I|i]nvalid)?[[:blank:]]*$", t))
 }
 
-asNumericVector <- function(t)
+# remove.letters is FALSE when this checks whether text is a label,
+# so that a label such as "2 Box" is not read as a number.
+asNumericVector <- function(t, remove.letters = FALSE)
 {
     v <- gsub(",", "", TrimWhitespace(as.vector(t)))
+    if (remove.letters)
+    {
+        without.letters <- removeComparisonLetters(v)
+        is.number <- !is.na(suppressWarnings(asNumericVector(without.letters)))
+        v[is.number] <- without.letters[is.number]
+    }
+    v <- removeEdgeArrows(v)
     v <- gsub("^\\$", "", v)
 
     # Convert parentheses to negative numbers
@@ -209,9 +218,28 @@ asNumericVector <- function(t)
     return(result)
 }
 
-isTextNumeric <- function(t, allow.missing = FALSE)
+# Column comparison letters that a spreadsheet export puts after a number
+# and its significance arrow, such as the "aBc" in "45% \u2191 aBc".
+COMPARISON_LETTERS_PATTERN <- "\\s+[A-Za-z]+$"
+
+removeComparisonLetters <- function(v)
 {
-    v <- suppressWarnings(asNumericVector(t))
+    sub(COMPARISON_LETTERS_PATTERN, "", v, perl = TRUE)
+}
+
+# Arrows (U+2190 to U+21FF) and triangles (U+25B2 to U+25C5), such as the
+# significance arrows that tables copied from other software put next to numbers.
+EDGE_ARROW_PATTERN <- "^[\u2190-\u21FF\u25B2-\u25C5\\s]+|[\u2190-\u21FF\u25B2-\u25C5\\s]+$"
+
+# Only arrows at the start or end are removed, so "1\u21912" is not read as 12.
+removeEdgeArrows <- function(v)
+{
+    gsub(EDGE_ARROW_PATTERN, "", v, perl = TRUE)
+}
+
+isTextNumeric <- function(t, allow.missing = FALSE, remove.letters = FALSE)
+{
+    v <- suppressWarnings(asNumericVector(t, remove.letters))
     if (allow.missing)
         return(all(!is.na(v) | t == "" | isMissing(t)))
     else

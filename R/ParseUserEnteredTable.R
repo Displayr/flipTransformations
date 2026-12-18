@@ -193,15 +193,18 @@ parseAsVectorOrMatrix <- function(m, warn = FALSE)
     col.names.given <- isPossibleLabel(m[1,-1])
 
     # If input data is text, we assume there no row labels unless statistic is supplied
-    if (any(!isTextNumeric(m[-1,-1], allow.missing = TRUE)))
+    if (any(!isTextNumeric(m[-1,-1], allow.missing = TRUE, remove.letters = TRUE)))
         row.names.given <- isQStatistic(m[1,1])
 
     # Handling ambiguous row/column labels
     if (is.na(row.names.given) || is.na(col.names.given))
     {
         # If input data are percentages then we can do more tests
-        .is_pct <- function(x) { tmp <- asNumericVector(x); return(isTRUE(grepl("%", attr(tmp, "statistic")))) }
-        if (.is_pct(m[-1,-1]))
+        .is_pct <- function(x, remove.letters = FALSE) {
+            tmp <- asNumericVector(x, remove.letters)
+            return(isTRUE(grepl("%", attr(tmp, "statistic"))))
+        }
+        if (.is_pct(m[-1,-1], remove.letters = TRUE))
         {
             if (is.na(row.names.given))
                 row.names.given <- !.is_pct(m[-1,1])
