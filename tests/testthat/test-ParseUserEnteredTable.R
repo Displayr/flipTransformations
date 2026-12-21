@@ -848,3 +848,64 @@ test_that("letters with whitespace after them or a non-breaking space are remove
         expect_equal(unname(as.vector(out)), c(12, 8, 30, 50), info = cell)
     }
 })
+
+test_that("arrows that are not significance arrows are kept",
+{
+    for (cell in c("\u2192 5", "5 \u21E7", "\u25B6 5"))
+    {
+        m <- rbind(c("", "Group A", "Group B"),
+                   c("Brand X", cell, "30"),
+                   c("Brand Y", "8", "50"))
+        out <- suppressWarnings(ParseUserEnteredTable(m))
+        expect_false(is.numeric(out), info = cell)
+    }
+})
+
+test_that("symbols are removed in linear time in a long run of whitespace",
+{
+    spaces <- strrep(" ", 50000)
+    m <- rbind(c("", "Group A", "Group B"),
+               c("Brand X", paste0("\u2191 high", spaces, "low1!"), paste0("5", spaces, "a")),
+               c("Brand Y", "8", "50"))
+    elapsed <- system.time(cleaned <- removeSymbolsFromNumbers(m))[["elapsed"]]
+    expect_lt(elapsed, 2)
+    expect_equal(cleaned[2, ], c("Brand X", m[2, 2], "5"))
+})
+
+# A label column and 27 data columns, so that every column name has a number.
+tableWith27DataColumns <- function(cell)
+{
+    rbind(c("", paste("Group", seq_len(27))),
+          c("Brand X", cell, rep("30", 26)),
+          c("Brand Y", rep("50", 27)))
+}
+
+test_that("column names with numbers are removed in a table with more than 26 data columns",
+{
+    for (cell in c("12 A1", "12 a0", "12 A0A1", "12 A1b0", "12 \u2191 A1"))
+    {
+        out <- ParseUserEnteredTable(tableWith27DataColumns(cell))
+        expect_true(is.numeric(out), info = cell)
+        expect_equal(unname(out[1, 1]), 12, info = cell)
+    }
+})
+
+test_that("column names with numbers are kept when they do not name the data columns",
+{
+    # A repeat, a name with no number next to one with a number, a leading zero,
+    # and column 28 in a table with 27 data columns.
+    for (cell in c("12 A1A1", "12 aA1", "12 A01", "12 B1"))
+    {
+        out <- suppressWarnings(ParseUserEnteredTable(tableWith27DataColumns(cell)))
+        expect_false(is.numeric(out), info = cell)
+    }
+})
+
+test_that("a column name with a number is kept in a table with 26 data columns",
+{
+    m <- rbind(c("", paste("Group", seq_len(26))),
+               c("Brand X", "12 A1", rep("30", 25)),
+               c("Brand Y", rep("50", 26)))
+    out <- suppressWarnings(ParseUserEnteredTable(m))
+    expect_false(is.numeric(out))
+})

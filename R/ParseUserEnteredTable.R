@@ -179,29 +179,44 @@ removeSymbols <- function(v, max.letters)
     v
 }
 
-# Arrows (U+2190 to U+21FF) and triangles (U+25B2 to U+25C5). Only arrows at the
-# start or end are removed, so "1\u21912" is not read as 12.
-ARROW_PATTERN <- "[\u2190-\u21FF\u25B2-\u25C5]"
-EDGE_ARROW_PATTERN <- "^[\u2190-\u21FF\u25B2-\u25C5\\s]+|[\u2190-\u21FF\u25B2-\u25C5\\s]+$"
+# The significance arrows: up and down arrows, and up and down triangles. Only
+# arrows at the start or end are removed, so "1\u21912" is not read as 12.
+SIGNIFICANCE_ARROWS <- c("\u2191", "\u2193", "\u25B2", "\u25BC")
+ARROW_PATTERN <- "[\u2191\u2193\u25B2\u25BC]"
 
+# A loop over the characters, not a regex, keeps the time linear in a long run
+# of whitespace.
 removeEdgeArrows <- function(v)
 {
-    gsub(EDGE_ARROW_PATTERN, "", v, perl = TRUE)
+    vapply(v, trimArrows, character(1), USE.NAMES = FALSE)
 }
 
-# Comparison letters after a number, or the default no-test symbol "-".
-COMPARISON_LETTERS_PATTERN <- "\\s+([A-Za-z]+|-)$"
-UNTRIMMED_SUFFIX_PATTERN <- "[\\h\\v]([A-Za-z]+|-)[\\h\\v]*$"
+trimArrows <- function(text)
+{
+    chars <- strsplit(text, "")[[1]]
+    kept <- which(!(chars %in% SIGNIFICANCE_ARROWS | grepl("\\s", chars, perl = TRUE)))
+    if (length(kept) == 0)
+        return("")
+    paste(chars[kept[1]:kept[length(kept)]], collapse = "")
+}
+
+# Column comparison names after a number, or the default no-test symbol "-".
+# A name is a letter, or a letter and a number, such as "A1", in a table with
+# more than 26 data columns. The look-behind starts a match only at the first
+# whitespace of a run, which keeps the time linear in a long run of whitespace.
+COMPARISON_LETTERS_PATTERN <- "(?<!\\s)\\s+((?:[A-Za-z]\\d*)+|-)$"
+UNTRIMMED_SUFFIX_PATTERN <- "[\\h\\v]((?:[A-Za-z]\\d*)+|-)[\\h\\v]*$"
 
 # Letters are removed only when they are within the column count and in ascending
-# order, as an export writes them. This keeps units and words such as "$1.2 M",
-# "12 Dec" and "5 kg". A short suffix that passes, such as the "B" in "$1.2 B",
-# is still removed.
+# order, as an export writes them. Names with numbers can be in any order, but
+# must not repeat. This keeps units and words such as "$1.2 M", "12 Dec" and
+# "5 kg". A short suffix that passes, such as the "B" in "$1.2 B", is still removed.
 removeComparisonLetters <- function(v, max.letters)
 {
     start <- regexpr(COMPARISON_LETTERS_PATTERN, v, perl = TRUE)
     found <- which(!is.na(start) & start > 0)
-    suffix <- gsub("^[\\h\\v]+|[\\h\\v]+$", "", substring(v[found], start[found]), perl = TRUE)
+    suffix.start <- attr(start, "capture.start")[found, 1]
+    suffix <- substring(v[found], suffix.start, suffix.start + attr(start, "capture.length")[found, 1] - 1)
     valid <- vapply(suffix, isComparisonLetters, logical(1), max.letters = max.letters)
     found <- found[valid]
     v[found] <- substring(v[found], 1, start[found] - 1)
@@ -212,9 +227,33 @@ isComparisonLetters <- function(text, max.letters)
 {
     if (text == "-")
         return(TRUE)
-    positions <- match(strsplit(tolower(text), "")[[1]], letters)
-    !anyNA(positions) && all(positions <= max.letters) &&
+    names <- regmatches(text, gregexpr("[A-Za-z]\\d*", text, perl = TRUE))[[1]]
+    # With more than 26 columns, every name has a number, so a cell never mixes the two forms.
+    has.number <- nchar(names) > 1
+    if (any(has.number) && !all(has.number))
+        return(FALSE)
+    positions <- vapply(names, columnPosition, numeric(1), USE.NAMES = FALSE)
+    if (anyNA(positions) || any(positions > max.letters))
+        return(FALSE)
+    # Mixed-case names with numbers are sorted by letter first ("A1b0"), so for
+    # them only a repeat is rejected.
+    if (any(has.number))
+        anyDuplicated(positions) == 0
+    else
         !is.unsorted(positions, strictly = TRUE)
+}
+
+# The data column that a comparison name points to: "C" is 3, "A0" is 1 and "A1"
+# is 27. NA if the number has a leading zero, as an export never writes one.
+columnPosition <- function(name)
+{
+    letter <- as.numeric(match(tolower(substr(name, 1, 1)), letters))
+    if (nchar(name) == 1)
+        return(letter)
+    number <- substring(name, 2)
+    if (grepl("^0\\d", number))
+        return(NA_real_)
+    as.numeric(number) * 26 + letter
 }
 
 extractTableTitle <- function(x)
