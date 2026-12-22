@@ -546,7 +546,7 @@ test_that("arrows next to numbers are removed without a warning",
 {
     m <- rbind(c("", "Group A", "Group B"),
                c("Brand X", "12% \u25B2", "30%"),
-               c("Brand Y", "\u25BC 8%", "50%\u2191"))
+               c("Brand Y", "8% \u25BC", "50%\u2191"))
     expect_warning(out <- ParseUserEnteredTable(m), NA)
     expect_true(is.numeric(out))
     expect_equal(as.vector(out), c(12, 8, 30, 50))
@@ -579,6 +579,18 @@ test_that("a first column of numbers with arrows is data",
     out <- suppressWarnings(ParseUserEnteredTable(m))
     expect_equal(dim(out), c(2, 3))
     expect_equal(as.vector(out), c(1.5, 2.5, 12, 8, 30, 50))
+})
+
+test_that("an arrow before a number is kept",
+{
+    for (cell in c("\u25BC 5%", "\u25B212"))
+    {
+        m <- rbind(c("", "Group A", "Group B"),
+                   c("Brand X", cell, "30"),
+                   c("Brand Y", "8", "50"))
+        out <- suppressWarnings(ParseUserEnteredTable(m))
+        expect_false(is.numeric(out), info = cell)
+    }
 })
 
 test_that("ParseText keeps arrows",

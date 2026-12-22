@@ -134,9 +134,10 @@ parseEnteredTable <- function(raw.matrix,
     return(res)
 }
 
-# Tables exported from other software can have significance arrows next to
-# numbers, such as "45% \u2191". This removes the arrows at the start or end of
-# each cell that is a number without them. Column comparison letters are kept:
+# Tables exported from other software can have significance arrows after
+# numbers, such as "45% \u2191". This removes the arrows at the end of each cell
+# that is a number without them. An arrow before a number is kept, as "\u25BC 5%"
+# can mean "down 5%". Column comparison letters are kept:
 # a letter after a number can also be a unit, as in "$1.2 B", and the cell would
 # then be read as the wrong number.
 removeSymbolsFromNumbers <- function(m)
@@ -147,7 +148,7 @@ removeSymbolsFromNumbers <- function(m)
     # Only cells with an arrow are cleaned, as the trim is slow on large tables.
     has.arrow <- which(grepl(ARROW_PATTERN, v, perl = TRUE))
     trimmed <- TrimWhitespace(v[has.arrow])
-    cleaned <- removeEdgeArrows(trimmed)
+    cleaned <- removeTrailingArrows(trimmed)
     use <- which(cleaned != trimmed & !is.na(asNumericVector(cleaned)))
     v[has.arrow[use]] <- cleaned[use]
     m[] <- v
@@ -155,15 +156,15 @@ removeSymbolsFromNumbers <- function(m)
 }
 
 # The significance arrows: up and down arrows, and up and down triangles. Only
-# arrows at the start or end are removed, so "1\u21912" is not read as 12.
-# The look-behind starts the match at the end only at the first character of a
-# run, which keeps the time linear in a long run of whitespace.
+# arrows at the end are removed, so "1\u21912" is not read as 12.
+# The look-behind starts the match only at the first character of a run, which
+# keeps the time linear in a long run of whitespace.
 ARROW_PATTERN <- "[\u2191\u2193\u25B2\u25BC]"
-EDGE_ARROW_PATTERN <- "^[\u2191\u2193\u25B2\u25BC\\s]+|(?<![\u2191\u2193\u25B2\u25BC\\s])[\u2191\u2193\u25B2\u25BC\\s]+$"
+TRAILING_ARROW_PATTERN <- "(?<![\u2191\u2193\u25B2\u25BC\\s])[\u2191\u2193\u25B2\u25BC\\s]+$"
 
-removeEdgeArrows <- function(v)
+removeTrailingArrows <- function(v)
 {
-    gsub(EDGE_ARROW_PATTERN, "", v, perl = TRUE)
+    gsub(TRAILING_ARROW_PATTERN, "", v, perl = TRUE)
 }
 
 extractTableTitle <- function(x)
