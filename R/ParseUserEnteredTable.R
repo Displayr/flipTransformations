@@ -148,7 +148,7 @@ removeSymbolsFromNumbers <- function(m)
     has.arrow <- which(grepl(ARROW_PATTERN, v, perl = TRUE))
     trimmed <- TrimWhitespace(v[has.arrow])
     cleaned <- removeEdgeArrows(trimmed)
-    use <- which(cleaned != trimmed & !is.na(suppressWarnings(asNumericVector(cleaned))))
+    use <- which(cleaned != trimmed & !is.na(asNumericVector(cleaned)))
     v[has.arrow[use]] <- cleaned[use]
     m[] <- v
     m
