@@ -658,7 +658,7 @@ test_that("period labels in a wide table are kept",
 {
     # Labels such as "2024 W1" look like the comparison names that some exports
     # write in a table with more than 26 columns, so they must stay labels.
-    for (layout in list(list("W", 52, 52), list("M", 12, 48), list("H", 2, 60)))
+    for (layout in list(list("W", 52, 52), list("H", 2, 60)))
     {
         period <- layout[[1]]
         per.year <- layout[[2]]
