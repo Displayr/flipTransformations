@@ -901,11 +901,53 @@ test_that("column names with numbers are kept when they do not name the data col
     }
 })
 
-test_that("a column name with a number is kept in a table with 26 data columns",
+test_that("column names with numbers are kept in a table with 26 or fewer data columns",
 {
-    m <- rbind(c("", paste("Group", seq_len(26))),
-               c("Brand X", "12 A1", rep("30", 25)),
-               c("Brand Y", rep("50", 26)))
-    out <- suppressWarnings(ParseUserEnteredTable(m))
-    expect_false(is.numeric(out))
+    # Names have a number only in a group of more than 26 columns, so even "A0",
+    # which is column 1, is not a column name here.
+    for (n.col in c(3, 26))
+    {
+        for (cell in c("12 A0", "12 A1"))
+        {
+            m <- rbind(c("", paste("Group", seq_len(n.col))),
+                       c("Brand X", cell, rep("30", n.col - 1)),
+                       c("Brand Y", rep("50", n.col)))
+            out <- suppressWarnings(ParseUserEnteredTable(m))
+            expect_false(is.numeric(out), info = paste(cell, n.col))
+        }
+    }
+})
+
+test_that("letters with no number are removed in a table with more than 26 data columns",
+{
+    # The letters can start again in each group of columns.
+    out <- ParseUserEnteredTable(tableWith27DataColumns("12 b"))
+    expect_equal(unname(out[1, 1]), 12)
+})
+
+test_that("period labels in a wide table keep their names",
+{
+    # In each table, only the first period of a year names a column: "W1" is
+    # column 49, "M1" is column 39. The later periods name no column.
+    for (layout in list(list("W", 52, 52), list("W", 52, 104), list("M", 12, 48)))
+    {
+        period <- layout[[1]]
+        per.year <- layout[[2]]
+        n.col <- layout[[3]]
+        column <- seq_len(n.col) - 1
+        labels <- paste0(2024 + column %/% per.year, " ", period, column %% per.year + 1)
+        m <- rbind(c("", labels),
+                   c("Sales", as.character(column + 100)),
+                   c("Costs", as.character(column + 200)))
+        out <- ParseUserEnteredTable(m)
+        expect_equal(colnames(out), labels, info = paste(period, n.col))
+    }
+})
+
+test_that("a column name with a number is kept in a row with text",
+{
+    m <- tableWith27DataColumns("12 A1")
+    m[2, 3] <- "high"
+    cleaned <- removeSymbolsFromNumbers(m)
+    expect_equal(cleaned[2, 2], "12 A1")
 })

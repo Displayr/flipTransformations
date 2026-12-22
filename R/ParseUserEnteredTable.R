@@ -143,8 +143,42 @@ removeSymbolsFromNumbers <- function(m)
 {
     if (!is.character(m) || !is.matrix(m))
         return(m)
-    m[] <- removeSymbols(as.vector(m), comparisonLetterLimit(m))
+    max.letters <- comparisonLetterLimit(m)
+    v <- as.vector(m)
+    cleaned <- removeSymbols(v, max.letters, allows.numbered.names = FALSE)
+    if (max.letters > 26)
+        cleaned <- removeNumberedNames(v, cleaned, NROW(m), max.letters)
+    m[] <- cleaned
     m
+}
+
+# A column name with a number, such as "W1", is removed only in a row whose cells
+# are then all numbers, apart from a label at its start. Period labels such as
+# "2024 W1" to "2024 W52" then stay as they are: in that table, only "W1" names a
+# column, so "2024 W2" stays text.
+removeNumberedNames <- function(v, cleaned, n.row, max.letters)
+{
+    numbered <- which(cleaned == v & grepl("[A-Za-z]\\d+[\\h\\v]*$", v, perl = TRUE))
+    with.names <- cleaned
+    with.names[numbered] <- removeSymbols(v[numbered], max.letters, allows.numbered.names = TRUE)
+    changed <- numbered[with.names[numbered] != v[numbered]]
+    rows <- unique((changed - 1) %% n.row + 1)
+    m <- matrix(with.names, n.row)
+    for (row in rows[vapply(rows, function(i) isRowOfNumbers(m[i, ]), logical(1))])
+    {
+        in.row <- changed[(changed - 1) %% n.row + 1 == row]
+        cleaned[in.row] <- with.names[in.row]
+    }
+    cleaned
+}
+
+isRowOfNumbers <- function(row)
+{
+    row <- row[!is.na(row) & !isMissing(row)]
+    is.number <- !is.na(suppressWarnings(asNumericVector(row)))
+    if (length(is.number) > 0 && !is.number[1])
+        is.number <- is.number[-1]
+    all(is.number)
 }
 
 # The number of data columns, found after the empty borders and the title are
@@ -160,20 +194,20 @@ comparisonLetterLimit <- function(m)
     if (n.col < 2)
         return(n.col)
     first.column <- if (NROW(m) > 1) m[-1, 1] else m[1, 1]
-    first.column <- removeSymbols(as.vector(first.column), n.col)
+    first.column <- removeSymbols(as.vector(first.column), n.col, allows.numbered.names = FALSE)
     is.text <- !is.na(first.column) & !isMissing(first.column) &
         is.na(suppressWarnings(asNumericVector(first.column)))
     if (any(is.text)) n.col - 1 else n.col
 }
 
-removeSymbols <- function(v, max.letters)
+removeSymbols <- function(v, max.letters, allows.numbered.names)
 {
     # Only cells with an arrow or a suffix are cleaned, as the trim is slow on large tables.
     # The cells are not trimmed yet, so this check allows whitespace after the suffix.
     has.symbol <- which(grepl(ARROW_PATTERN, v, perl = TRUE) |
                         grepl(UNTRIMMED_SUFFIX_PATTERN, v, perl = TRUE))
     trimmed <- TrimWhitespace(v[has.symbol])
-    cleaned <- removeEdgeArrows(removeComparisonLetters(trimmed, max.letters))
+    cleaned <- removeEdgeArrows(removeComparisonLetters(trimmed, max.letters, allows.numbered.names))
     use <- which(cleaned != trimmed & !is.na(suppressWarnings(asNumericVector(cleaned))))
     v[has.symbol[use]] <- cleaned[use]
     v
@@ -181,23 +215,14 @@ removeSymbols <- function(v, max.letters)
 
 # The significance arrows: up and down arrows, and up and down triangles. Only
 # arrows at the start or end are removed, so "1\u21912" is not read as 12.
-SIGNIFICANCE_ARROWS <- c("\u2191", "\u2193", "\u25B2", "\u25BC")
+# The look-behind starts the match at the end only at the first character of a
+# run, which keeps the time linear in a long run of whitespace.
 ARROW_PATTERN <- "[\u2191\u2193\u25B2\u25BC]"
+EDGE_ARROW_PATTERN <- "^[\u2191\u2193\u25B2\u25BC\\s]+|(?<![\u2191\u2193\u25B2\u25BC\\s])[\u2191\u2193\u25B2\u25BC\\s]+$"
 
-# A loop over the characters, not a regex, keeps the time linear in a long run
-# of whitespace.
 removeEdgeArrows <- function(v)
 {
-    vapply(v, trimArrows, character(1), USE.NAMES = FALSE)
-}
-
-trimArrows <- function(text)
-{
-    chars <- strsplit(text, "")[[1]]
-    kept <- which(!(chars %in% SIGNIFICANCE_ARROWS | grepl("\\s", chars, perl = TRUE)))
-    if (length(kept) == 0)
-        return("")
-    paste(chars[kept[1]:kept[length(kept)]], collapse = "")
+    gsub(EDGE_ARROW_PATTERN, "", v, perl = TRUE)
 }
 
 # Column comparison names after a number, or the default no-test symbol "-".
@@ -211,26 +236,31 @@ UNTRIMMED_SUFFIX_PATTERN <- "[\\h\\v]((?:[A-Za-z]\\d*)+|-)[\\h\\v]*$"
 # order, as an export writes them. Names with numbers can be in any order, but
 # must not repeat. This keeps units and words such as "$1.2 M", "12 Dec" and
 # "5 kg". A short suffix that passes, such as the "B" in "$1.2 B", is still removed.
-removeComparisonLetters <- function(v, max.letters)
+removeComparisonLetters <- function(v, max.letters, allows.numbered.names)
 {
     start <- regexpr(COMPARISON_LETTERS_PATTERN, v, perl = TRUE)
     found <- which(!is.na(start) & start > 0)
     suffix.start <- attr(start, "capture.start")[found, 1]
     suffix <- substring(v[found], suffix.start, suffix.start + attr(start, "capture.length")[found, 1] - 1)
-    valid <- vapply(suffix, isComparisonLetters, logical(1), max.letters = max.letters)
+    # Each distinct suffix is checked once, as a large table repeats the same few.
+    unique.suffix <- unique(suffix)
+    valid <- vapply(unique.suffix, isComparisonLetters, logical(1), max.letters = max.letters,
+                    allows.numbered.names = allows.numbered.names)[match(suffix, unique.suffix)]
     found <- found[valid]
     v[found] <- substring(v[found], 1, start[found] - 1)
     v
 }
 
-isComparisonLetters <- function(text, max.letters)
+isComparisonLetters <- function(text, max.letters, allows.numbered.names)
 {
     if (text == "-")
         return(TRUE)
     names <- regmatches(text, gregexpr("[A-Za-z]\\d*", text, perl = TRUE))[[1]]
-    # With more than 26 columns, every name has a number, so a cell never mixes the two forms.
+    # Names have a number only in a group of more than 26 columns, and then every
+    # name in the group has one, so a cell never mixes the two forms. The letters
+    # can start again in each group, so a wide table can also have names with no number.
     has.number <- nchar(names) > 1
-    if (any(has.number) && !all(has.number))
+    if (any(has.number) && (!allows.numbered.names || !all(has.number) || max.letters <= 26))
         return(FALSE)
     positions <- vapply(names, columnPosition, numeric(1), USE.NAMES = FALSE)
     if (anyNA(positions) || any(positions > max.letters))
