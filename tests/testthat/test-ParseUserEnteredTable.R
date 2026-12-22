@@ -542,3 +542,156 @@ test_that("Character matrix with NAs", {
     expect_equal(dimnames(res), dimnames(xx))
 })
 
+test_that("arrows next to numbers are removed without a warning",
+{
+    m <- rbind(c("", "Group A", "Group B"),
+               c("Brand X", "12% \u25B2", "30%"),
+               c("Brand Y", "8% \u25BC", "50%\u2191"))
+    expect_warning(out <- ParseUserEnteredTable(m), NA)
+    expect_true(is.numeric(out))
+    expect_equal(as.vector(out), c(12, 8, 30, 50))
+    expect_equal(attr(out, "statistic"), "%")
+    expect_equal(rownames(out), c("Brand X", "Brand Y"))
+})
+
+test_that("arrows next to numbers are removed when the table has dimnames",
+{
+    m <- matrix(c("1.5\u25B2", "2", "3", "4\u25BC"), 2, 2,
+                dimnames = list(c("Brand X", "Brand Y"), c("Group A", "Group B")))
+    expect_warning(out <- ParseUserEnteredTable(m), NA)
+    expect_equal(out, matrix(c(1.5, 2, 3, 4), 2, 2, dimnames = dimnames(m)))
+})
+
+test_that("an arrow between digits is not removed",
+{
+    m <- rbind(c("", "Group A", "Group B"),
+               c("Brand X", "1\u21912", "30"),
+               c("Brand Y", "8", "50"))
+    out <- suppressWarnings(ParseUserEnteredTable(m))
+    expect_false(is.numeric(out))
+})
+
+test_that("a first column of numbers with arrows is data",
+{
+    m <- rbind(c("", "Group A", "Group B"),
+               c("1.5 \u2191", "12", "30"),
+               c("2.5 \u2193", "8", "50"))
+    out <- suppressWarnings(ParseUserEnteredTable(m))
+    expect_equal(dim(out), c(2, 3))
+    expect_equal(as.vector(out), c(1.5, 2.5, 12, 8, 30, 50))
+})
+
+test_that("an arrow before a number is kept",
+{
+    for (cell in c("\u25BC 5%", "\u25B212"))
+    {
+        m <- rbind(c("", "Group A", "Group B"),
+                   c("Brand X", cell, "30"),
+                   c("Brand Y", "8", "50"))
+        out <- suppressWarnings(ParseUserEnteredTable(m))
+        expect_false(is.numeric(out), info = cell)
+    }
+})
+
+test_that("ParseText keeps arrows",
+{
+    expect_false(is.numeric(ParseText("5\u2191")))
+})
+
+test_that("arrows in labels are kept",
+{
+    m <- rbind(c("", "Group A", "Group B"),
+               c("\u2191 Up", "12\u25B2", "30"),
+               c("\u2193 Down", "8", "50"))
+    out <- suppressWarnings(ParseUserEnteredTable(m))
+    expect_true(is.numeric(out))
+    expect_equal(rownames(out), c("\u2191 Up", "\u2193 Down"))
+})
+
+test_that("column comparison letters after numbers are kept",
+{
+    for (cell in c("45% b", "45% \u2191 b", "12 aB", "12 -"))
+    {
+        m <- rbind(c("", "Group A", "Group B", "Group C"),
+                   c("Brand X", cell, "20", "35"),
+                   c("Brand Y", "10", "30", "60"))
+        out <- suppressWarnings(ParseUserEnteredTable(m))
+        expect_false(is.numeric(out), info = cell)
+    }
+})
+
+test_that("units after numbers are kept",
+{
+    # A one-letter unit, such as the "B" in "$1.2 B", looks the same as a
+    # column comparison letter, so it must not be removed.
+    for (cell in c("$1.2 B", "$1.2 M", "$500 K", "5 March"))
+    {
+        m <- rbind(c("", "Group A", "Group B", "Group C"),
+                   c("Brand X", cell, "20", "35"),
+                   c("Brand Y", "10", "30", "60"))
+        out <- suppressWarnings(ParseUserEnteredTable(m))
+        expect_false(is.numeric(out), info = cell)
+    }
+})
+
+test_that("a data frame keeps the cells as entered",
+{
+    m <- matrix(c("12 b", "8 \u2191", "30", "50"), 2,
+                dimnames = list(c("Brand X", "Brand Y"), c("Group A", "Group B")))
+    out <- ParseUserEnteredTable(m, want.data.frame = TRUE, want.factors = FALSE)
+    expect_true(is.data.frame(out))
+    expect_equal(out[["Group A"]], c("12 b", "8 \u2191"))
+})
+
+test_that("a mixed table keeps the arrows in its data frame columns",
+{
+    m <- rbind(c("Name", "Score", "Note"),
+               c("Ann", "12 \u2191", "x"),
+               c("Bob", "8", "y"),
+               c("Cat", "5 \u2193", "z"))
+    out <- suppressWarnings(ParseUserEnteredTable(m))
+    expect_true(is.data.frame(out))
+    expect_equal(as.character(out$Score), c("12 \u2191", "8", "5 \u2193"))
+})
+
+test_that("arrows that are not significance arrows are kept",
+{
+    for (cell in c("\u2192 5", "5 \u21E7", "\u25B6 5"))
+    {
+        m <- rbind(c("", "Group A", "Group B"),
+                   c("Brand X", cell, "30"),
+                   c("Brand Y", "8", "50"))
+        out <- suppressWarnings(ParseUserEnteredTable(m))
+        expect_false(is.numeric(out), info = cell)
+    }
+})
+
+test_that("arrows are removed in linear time in a long run of whitespace",
+{
+    spaces <- strrep(" ", 50000)
+    m <- rbind(c("", "Group A", "Group B"),
+               c("Brand X", paste0("\u2191 high", spaces, "low1!"), paste0("5", spaces, "\u2191")),
+               c("Brand Y", "8", "50"))
+    elapsed <- system.time(cleaned <- removeSymbolsFromNumbers(m))[["elapsed"]]
+    expect_lt(elapsed, 2)
+    expect_equal(cleaned[2, ], c("Brand X", m[2, 2], "5"))
+})
+
+test_that("period labels in a wide table are kept",
+{
+    # Labels such as "2024 W1" look like the comparison names that some exports
+    # write in a table with more than 26 columns, so they must stay labels.
+    for (layout in list(list("W", 52, 52), list("H", 2, 60)))
+    {
+        period <- layout[[1]]
+        per.year <- layout[[2]]
+        n.col <- layout[[3]]
+        column <- seq_len(n.col) - 1
+        labels <- paste0(2024 + column %/% per.year, " ", period, column %% per.year + 1)
+        m <- rbind(c("", labels),
+                   c("Sales", as.character(column + 100)),
+                   c("Costs", as.character(column + 200)))
+        out <- ParseUserEnteredTable(m)
+        expect_equal(colnames(out), labels, info = paste(period, n.col))
+    }
+})
