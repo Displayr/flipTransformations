@@ -596,56 +596,9 @@ test_that("arrows in labels are kept",
     expect_equal(rownames(out), c("\u2191 Up", "\u2193 Down"))
 })
 
-test_that("column comparison letters after numbers are removed without a warning",
+test_that("column comparison letters after numbers are kept",
 {
-    m <- rbind(c("", "Group A", "Group B", "Group C"),
-               c("Brand X", "45% \u2191 bC", "20%", "35%"),
-               c("Brand Y", "10%", "30%       a", "60% \u2193 aB"))
-    expect_warning(out <- ParseUserEnteredTable(m), NA)
-    expect_true(is.numeric(out))
-    expect_equal(as.vector(out), c(45, 10, 20, 30, 35, 60))
-    expect_equal(attr(out, "statistic"), "%")
-    expect_equal(rownames(out), c("Brand X", "Brand Y"))
-})
-
-test_that("column comparison letters on a new line after numbers are removed",
-{
-    m <- rbind(c("", "Group A", "Group B"),
-               c("Brand X", "12\nb", "30"),
-               c("Brand Y", "8", "50\na"))
-    expect_warning(out <- ParseUserEnteredTable(m), NA)
-    expect_equal(as.vector(out), c(12, 8, 30, 50))
-})
-
-test_that("column comparison letters are removed when the table has dimnames",
-{
-    m <- matrix(c("1.5 b", "2", "3", "4 a"), 2, 2,
-                dimnames = list(c("Brand X", "Brand Y"), c("Group A", "Group B")))
-    expect_warning(out <- ParseUserEnteredTable(m), NA)
-    expect_equal(out, matrix(c(1.5, 2, 3, 4), 2, 2, dimnames = dimnames(m)))
-})
-
-test_that("column comparison letters are removed from a single row",
-{
-    m <- rbind(c("Brand X", "45% b", "20% a"))
-    expect_warning(out <- ParseUserEnteredTable(m), NA)
-    expect_equal(as.vector(out), c(45, 20))
-})
-
-test_that("the no-test symbol after numbers is removed",
-{
-    m <- rbind(c("", "Group A", "Group B"),
-               c("Brand X", "45% aB", "20% -"),
-               c("Brand Y", "10% -", "30%"))
-    expect_warning(out <- ParseUserEnteredTable(m), NA)
-    expect_true(is.numeric(out))
-    expect_equal(as.vector(out), c(45, 10, 20, 30))
-    expect_equal(attr(out, "statistic"), "%")
-})
-
-test_that("units and words after numbers are kept",
-{
-    for (cell in c("$1.2 M", "$500 K", "5 March"))
+    for (cell in c("45% b", "45% \u2191 b", "12 aB", "12 -"))
     {
         m <- rbind(c("", "Group A", "Group B", "Group C"),
                    c("Brand X", cell, "20", "35"),
@@ -655,156 +608,18 @@ test_that("units and words after numbers are kept",
     }
 })
 
-test_that("units and words are kept in a table with many columns",
+test_that("units after numbers are kept",
 {
-    tableWith <- function(cell, n.columns)
-        rbind(c("", paste("Group", seq_len(n.columns))),
-              c("Brand X", cell, rep("20", n.columns - 1)),
-              c("Brand Y", rep("30", n.columns)))
-    cases <- list(list("12 Dec", 6), list("3 Feb", 6), list("5 kg", 12),
-                  list("20 each", 8))
-    for (case in cases)
+    # A one-letter unit, such as the "B" in "$1.2 B", looks the same as a
+    # column comparison letter, so it must not be removed.
+    for (cell in c("$1.2 B", "$1.2 M", "$500 K", "5 March"))
     {
-        out <- suppressWarnings(ParseUserEnteredTable(tableWith(case[[1]], case[[2]])))
-        expect_false(is.numeric(out), info = case[[1]])
+        m <- rbind(c("", "Group A", "Group B", "Group C"),
+                   c("Brand X", cell, "20", "35"),
+                   c("Brand Y", "10", "30", "60"))
+        out <- suppressWarnings(ParseUserEnteredTable(m))
+        expect_false(is.numeric(out), info = cell)
     }
-})
-
-test_that("letters that are not in ascending order are kept",
-{
-    m <- rbind(c("", "Group A", "Group B", "Group C"),
-               c("Brand X", "45% Ca", "20%", "35%"),
-               c("Brand Y", "10%", "30%", "60%"))
-    out <- suppressWarnings(ParseUserEnteredTable(m))
-    expect_false(is.numeric(out))
-})
-
-test_that("column comparison letters after a vertical tab are removed",
-{
-    m <- rbind(c("", "Group A", "Group B"),
-               c("Brand X", "45%\vab", "20%\vb"),
-               c("Brand Y", "10%", "30%"))
-    expect_warning(out <- ParseUserEnteredTable(m), NA)
-    expect_equal(as.vector(out), c(45, 10, 20, 30))
-})
-
-test_that("repeated letters after a number are kept",
-{
-    m <- rbind(c("", "Group A", "Group B", "Group C"),
-               c("Brand X", "45% aA", "20%", "35%"),
-               c("Brand Y", "10%", "30%", "60%"))
-    out <- suppressWarnings(ParseUserEnteredTable(m))
-    expect_false(is.numeric(out))
-})
-
-test_that("letters past the column count are kept",
-{
-    m <- rbind(c("", "Group E", "Group F"),
-               c("Brand X", "45% aD", "20%"),
-               c("Brand Y", "10%", "30%"))
-    out <- suppressWarnings(ParseUserEnteredTable(m))
-    expect_false(is.numeric(out))
-})
-
-test_that("a first data column with letters stays data",
-{
-    m <- rbind(c("Group A", "Group B", "Group C"),
-               c("12 b", "30", "40"),
-               c("8", "50 a", "60"))
-    out <- suppressWarnings(ParseUserEnteredTable(m))
-    expect_equal(dim(out), c(2, 3))
-    expect_equal(colnames(out), c("Group A", "Group B", "Group C"))
-    expect_equal(as.vector(out), c(12, 8, 30, 50, 40, 60))
-})
-
-test_that("a first data row with letters stays data",
-{
-    m <- rbind(c("Brand X", "12 b", "30"),
-               c("Brand Y", "8", "50 a"))
-    out <- suppressWarnings(ParseUserEnteredTable(m))
-    expect_equal(dim(out), c(2, 2))
-    expect_equal(rownames(out), c("Brand X", "Brand Y"))
-    expect_equal(as.vector(out), c(12, 8, 30, 50))
-})
-
-test_that("a table with letters and no labels stays data",
-{
-    m <- rbind(c("12 b", "30", "40"),
-               c("8", "50 a", "60"))
-    out <- suppressWarnings(ParseUserEnteredTable(m))
-    expect_equal(dim(out), c(2, 3))
-    expect_equal(as.vector(out), c(12, 8, 30, 50, 40, 60))
-})
-
-test_that("a text table with a letter at the column count keeps its first column",
-{
-    m <- rbind(c("Name", "Score", "Grade"),
-               c("Ann", "12", "5 C"),
-               c("Bob", "8", "4 B"))
-    out <- suppressWarnings(ParseUserEnteredTable(m))
-    expect_true(is.data.frame(out))
-    expect_equal(names(out), c("Name", "Score", "Grade"))
-    expect_null(attr(out, "statistic"))
-    expect_equal(as.character(out$Grade), c("5 C", "4 B"))
-})
-
-test_that("labels that end in letters are kept",
-{
-    m <- rbind(c("Score", "Group A", "Group B"),
-               c("2 Box", "12 b", "30"),
-               c("3 Box", "8", "50"))
-    out <- suppressWarnings(ParseUserEnteredTable(m))
-    expect_true(is.numeric(out))
-    expect_equal(rownames(out), c("2 Box", "3 Box"))
-})
-
-test_that("letters that touch a number are not removed",
-{
-    m <- rbind(c("", "Group A", "Group B"),
-               c("Brand X", "12ab", "30"),
-               c("Brand Y", "8", "50"))
-    out <- suppressWarnings(ParseUserEnteredTable(m))
-    expect_false(is.numeric(out))
-})
-
-test_that("a text table keeps its letters",
-{
-    m <- rbind(c("", "Group A", "Group B"),
-               c("Brand X", "high b", "low"),
-               c("Brand Y", "low", "high a"))
-    expect_warning(out <- ParseUserEnteredTable(m), NA)
-    expect_equal(as.character(out[1, 1]), "high b")
-})
-
-test_that("a title row does not change the letter limit",
-{
-    m <- rbind(c("Table", ""),
-               c("A", "B"),
-               c("12 b", "20"),
-               c("8", "50 a"))
-    out <- ParseUserEnteredTable(m)
-    expect_equal(unname(as.vector(out)), c(12, 8, 20, 50))
-    expect_equal(colnames(out), c("A", "B"))
-    expect_equal(attr(out, "title"), "Table")
-})
-
-test_that("empty border rows and columns do not change the letter limit",
-{
-    m <- rbind(c("", "", "", ""),
-               c("", "", "Group A", "Group B"),
-               c("", "Brand X", "45% b", "20%"),
-               c("", "Brand Y", "10%", "30% a"))
-    out <- ParseUserEnteredTable(m)
-    expect_true(is.numeric(out))
-    expect_equal(unname(as.vector(out)), c(45, 10, 20, 30))
-})
-
-test_that("a single row with a label has one fewer data column",
-{
-    out <- suppressWarnings(ParseUserEnteredTable(rbind(c("Brand X", "12 c", "20"))))
-    expect_false(is.numeric(out))
-    out <- ParseUserEnteredTable(rbind(c("Brand X", "12 b", "20")))
-    expect_equal(as.vector(out), c(12, 20))
 })
 
 test_that("a data frame keeps the cells as entered",
@@ -814,39 +629,6 @@ test_that("a data frame keeps the cells as entered",
     out <- ParseUserEnteredTable(m, want.data.frame = TRUE, want.factors = FALSE)
     expect_true(is.data.frame(out))
     expect_equal(out[["Group A"]], c("12 b", "8 \u2191"))
-})
-
-test_that("a mixed table keeps the letters in its data frame columns",
-{
-    m <- rbind(c("Name", "Class", "Note"),
-               c("Ann", "1 A", "x"),
-               c("Bob", "2 B", "y"),
-               c("Cat", "1 B", "z"))
-    out <- suppressWarnings(ParseUserEnteredTable(m))
-    expect_equal(as.character(out$Class), c("1 A", "2 B", "1 B"))
-})
-
-test_that("a missing cell in a column with letters does not stop the parse",
-{
-    m <- rbind(c("Name", "Score", "Note"),
-               c("Ann", "12 b", "x"),
-               c("Bob", NA, "y"),
-               c("Cat", "8", "z"))
-    out <- suppressWarnings(ParseUserEnteredTable(m))
-    expect_true(is.data.frame(out))
-    expect_equal(as.character(out$Score), c("12 b", NA, "8"))
-})
-
-test_that("letters with whitespace after them or a non-breaking space are removed",
-{
-    for (cell in c("12 b ", "12\u00A0b", "12 b\u00A0", "12 -\t"))
-    {
-        m <- rbind(c("", "Group A", "Group B"),
-                   c("Brand X", cell, "30"),
-                   c("Brand Y", "8", "50 a"))
-        out <- ParseUserEnteredTable(m)
-        expect_equal(unname(as.vector(out)), c(12, 8, 30, 50), info = cell)
-    }
 })
 
 test_that("arrows that are not significance arrows are kept",
@@ -861,75 +643,22 @@ test_that("arrows that are not significance arrows are kept",
     }
 })
 
-test_that("symbols are removed in linear time in a long run of whitespace",
+test_that("arrows are removed in linear time in a long run of whitespace",
 {
     spaces <- strrep(" ", 50000)
     m <- rbind(c("", "Group A", "Group B"),
-               c("Brand X", paste0("\u2191 high", spaces, "low1!"), paste0("5", spaces, "a")),
+               c("Brand X", paste0("\u2191 high", spaces, "low1!"), paste0("5", spaces, "\u2191")),
                c("Brand Y", "8", "50"))
     elapsed <- system.time(cleaned <- removeSymbolsFromNumbers(m))[["elapsed"]]
     expect_lt(elapsed, 2)
     expect_equal(cleaned[2, ], c("Brand X", m[2, 2], "5"))
 })
 
-# A label column and 27 data columns, so that every column name has a number.
-tableWith27DataColumns <- function(cell)
+test_that("period labels in a wide table are kept",
 {
-    rbind(c("", paste("Group", seq_len(27))),
-          c("Brand X", cell, rep("30", 26)),
-          c("Brand Y", rep("50", 27)))
-}
-
-test_that("column names with numbers are removed in a table with more than 26 data columns",
-{
-    for (cell in c("12 A1", "12 a0", "12 A0A1", "12 A1b0", "12 \u2191 A1"))
-    {
-        out <- ParseUserEnteredTable(tableWith27DataColumns(cell))
-        expect_true(is.numeric(out), info = cell)
-        expect_equal(unname(out[1, 1]), 12, info = cell)
-    }
-})
-
-test_that("column names with numbers are kept when they do not name the data columns",
-{
-    # A repeat, a name with no number next to one with a number, a leading zero,
-    # and column 28 in a table with 27 data columns.
-    for (cell in c("12 A1A1", "12 aA1", "12 A01", "12 B1"))
-    {
-        out <- suppressWarnings(ParseUserEnteredTable(tableWith27DataColumns(cell)))
-        expect_false(is.numeric(out), info = cell)
-    }
-})
-
-test_that("column names with numbers are kept in a table with 26 or fewer data columns",
-{
-    # Names have a number only in a group of more than 26 columns, so even "A0",
-    # which is column 1, is not a column name here.
-    for (n.col in c(3, 26))
-    {
-        for (cell in c("12 A0", "12 A1"))
-        {
-            m <- rbind(c("", paste("Group", seq_len(n.col))),
-                       c("Brand X", cell, rep("30", n.col - 1)),
-                       c("Brand Y", rep("50", n.col)))
-            out <- suppressWarnings(ParseUserEnteredTable(m))
-            expect_false(is.numeric(out), info = paste(cell, n.col))
-        }
-    }
-})
-
-test_that("letters with no number are removed in a table with more than 26 data columns",
-{
-    # The letters can start again in each group of columns.
-    out <- ParseUserEnteredTable(tableWith27DataColumns("12 b"))
-    expect_equal(unname(out[1, 1]), 12)
-})
-
-test_that("period labels in a wide table keep their names",
-{
-    # In each table, only the first period of a year names a column: "W1" is
-    # column 49, "M1" is column 39. The later periods name no column.
-    for (layout in list(list("W", 52, 52), list("W", 52, 104), list("M", 12, 48)))
+    # Labels such as "2024 W1" look like the comparison names that some exports
+    # write in a table with more than 26 columns, so they must stay labels.
+    for (layout in list(list("W", 52, 52), list("M", 12, 48), list("H", 2, 60)))
     {
         period <- layout[[1]]
         per.year <- layout[[2]]
@@ -942,12 +671,4 @@ test_that("period labels in a wide table keep their names",
         out <- ParseUserEnteredTable(m)
         expect_equal(colnames(out), labels, info = paste(period, n.col))
     }
-})
-
-test_that("a column name with a number is kept in a row with text",
-{
-    m <- tableWith27DataColumns("12 A1")
-    m[2, 3] <- "high"
-    cleaned <- removeSymbolsFromNumbers(m)
-    expect_equal(cleaned[2, 2], "12 A1")
 })
