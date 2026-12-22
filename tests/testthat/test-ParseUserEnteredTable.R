@@ -631,6 +631,17 @@ test_that("a data frame keeps the cells as entered",
     expect_equal(out[["Group A"]], c("12 b", "8 \u2191"))
 })
 
+test_that("a mixed table keeps the arrows in its data frame columns",
+{
+    m <- rbind(c("Name", "Score", "Note"),
+               c("Ann", "12 \u2191", "x"),
+               c("Bob", "8", "y"),
+               c("Cat", "5 \u2193", "z"))
+    out <- suppressWarnings(ParseUserEnteredTable(m))
+    expect_true(is.data.frame(out))
+    expect_equal(as.character(out$Score), c("12 \u2191", "8", "5 \u2193"))
+})
+
 test_that("arrows that are not significance arrows are kept",
 {
     for (cell in c("\u2192 5", "5 \u21E7", "\u25B6 5"))
